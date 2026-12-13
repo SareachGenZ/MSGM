@@ -1940,7 +1940,7 @@ Proposed separation of duties: a collector should not verify their own submissio
 ## 21.2 State Transitions
 
 - Gift: Pending → Verified, Rejected or Requires Correction. Requires Correction → Pending after resubmission. Verified → approved revision through a separate correction workflow, preserving the last approved value until replacement approval.
-- Event: Draft → Upcoming → Active → Completed → Archived. Cancellation and reopening require explicit authorization and audit history.
+- Event: Draft → Upcoming → Active → Completed → Archived. Only Draft, Upcoming and Active can transition to Cancelled, which is terminal. Reopening returns Archived to Completed. Both actions require an authorized owner or delegated event admin and a recorded reason.
 - RSVP: Pending → Attending, Not Attending or Maybe; later changes retain the latest response and relevant history.
 - Invitation delivery and RSVP response should be modeled separately, even if the UI presents a combined status.
 

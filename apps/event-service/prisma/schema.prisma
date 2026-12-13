@@ -7,3 +7,71 @@ datasource db {
   provider = "postgresql"
   url      = env("EVENT_DATABASE_URL")
 }
+
+enum EventStatus {
+  DRAFT
+  UPCOMING
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+  CANCELLED
+}
+
+model WeddingEvent {
+  id          String               @id @default(uuid()) @db.Uuid
+  ownerId     String               @db.Uuid
+  title       String
+  coupleNames String[]
+  startsAt    DateTime             @db.Timestamptz(3)
+  timezone    String               @default("Asia/Phnom_Penh")
+  venue       String?
+  location    String?
+  contact     String?
+  description String?
+  coverFileId String?              @db.Uuid
+  status      EventStatus          @default(DRAFT)
+  version     Int                  @default(1)
+  createdAt   DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime             @updatedAt @db.Timestamptz(3)
+  history     EventStatusHistory[]
+
+  @@index([ownerId, status])
+  @@index([startsAt])
+}
+
+model EventStatusHistory {
+  id            String       @id @default(uuid()) @db.Uuid
+  eventId       String       @db.Uuid
+  event         WeddingEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  actorId       String       @db.Uuid
+  fromStatus    EventStatus
+  toStatus      EventStatus
+  reason        String?
+  version       Int
+  correlationId String
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@unique([eventId, version])
+  @@index([eventId, createdAt])
+}
+
+model OutboxEvent {
+  id               String    @id @default(uuid()) @db.Uuid
+  eventId          String    @unique @db.Uuid
+  aggregateId      String    @db.Uuid
+  aggregateVersion Int
+  eventType        String
+  schemaVersion    Int
+  eventIdScope     String?   @db.Uuid
+  correlationId    String
+  payloadJson      Json
+  occurredAt       DateTime  @db.Timestamptz(3)
+  publishedAt      DateTime? @db.Timestamptz(3)
+  attemptCount     Int       @default(0)
+  nextAttemptAt    DateTime  @default(now()) @db.Timestamptz(3)
+  leaseUntil       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([publishedAt, nextAttemptAt])
+  @@index([aggregateId, aggregateVersion])
+}

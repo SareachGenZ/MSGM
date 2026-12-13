@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprint 0 and Gate `G0` are complete, and Sprint 2 (`WG-S2-01` through `WG-S2-11`) plus Gate `G1` are complete (`2026-12-11` approval). `WG-S1-01` through `WG-S1-07` and `WG-S1-09` are Done (`2026-12-11`); `WG-S1-08` overrides are approved with hosted enforcement deferred for local development (see WG-S1-08, 2026-12-14). `WG-S3-01` is next (awaiting authorization to start Sprint 3).
+**Status:** Sprint 0 and Gate `G0` are complete, and Sprint 2 (`WG-S2-01` through `WG-S2-11`) plus Gate `G1` are complete (`2026-12-11` approval). `WG-S1-01` through `WG-S1-07` and `WG-S1-09` are Done (`2026-12-11`); `WG-S1-08` awaits a blocked PR demonstration. Sprint 3 is authorized and `WG-S3-01` is in review.
 
 ## 1. Execution rules
 
@@ -686,6 +686,8 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - Tracking: owner Dim Sareach | branch `feature/WG-S1-07-outbox-audit-fixtures` | reviewer Dim Sareach (approved 2026-12-11).
 
 - [ ] **WG-S1-08 — Configure GitHub PR checks, dependency and secret scanning**
+  - Verification fixture only, 2026-12-14 — [5116d07](https://github.com/SareachGenZ/MSGM/commit/5116d07) deliberately fails formatting on the separate `verify/WG-S1-08-merge-block` branch. PR creation returned 403 through the integration. Dim Sareach to open the PR, confirm a failed required check blocks merging and close without merging. No application change on that branch.
+  - **Enforcement verified on SareachGenZ/MSGM (2026-12-14).** GitHub's effective rules for `main` confirmed [ruleset 29422271](https://github.com/SareachGenZ/MSGM/rules/29422271) requires a pull request, an up-to-date branch and `WGMS verification` from GitHub Actions (15368). Deletion and force pushes are blocked. [Run 49142863247](https://github.com/SareachGenZ/MSGM/actions/runs/49142863247) passed on `6a0f5fa`. Both runs were pushes and no PRs existed. Remaining evidence for Dim Sareach to review is a failed check blocking a PR merge.
   - **Hosted checks passed on SareachGenZ/MSGM (2026-12-14).** [Run 49142600787](https://github.com/SareachGenZ/MSGM/actions/runs/49142600787) at `3b90552` on main passed all 15 steps on Ubuntu 24.04, including Gitleaks, frozen install, disposable PostgreSQL migrations and isolation, formatting, build, lint, typecheck, tests and high-severity dependency audit. The billing failure below was on another account. Dim Sareach can import [the ruleset](../infra/github/wgms-main-protection.json) in Settings → Rulesets → New ruleset → Import a ruleset, review and create it. It targets the default branch, requires a PR and an up-to-date `WGMS verification` from GitHub Actions (app 15368), blocks deletion and force pushes, and allows solo review with zero required approvals. Activation and proof of a failed check blocking a PR remain pending.
   - **SareachGenZ/MSGM (2026-12-14).** Run the existing [WGMS verification workflow](https://github.com/SareachGenZ/MSGM/actions/workflows/pr-checks.yml) on pushes to main as well as pull requests, merge groups and manual dispatch. Verify protection separately on this repository. The DIMSAREACH ruleset below applies only to the prior repository.
   - **Branch protection verified (2026-12-14).** GitHub reports `main` protected by the active [WGMS Main Protection ruleset](https://github.com/DIMSAREACH/MGMS/rules/29421681). It requires a pull request with zero required approvals, blocks deletion and force pushes, and lists no bypass actors. Required status checks remain off. After GitHub Actions resumes, require `WGMS verification` and verify a failing check blocks merge.
@@ -803,7 +805,8 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 - [ ] **WG-S3-01 — Implement Wedding Event schema and lifecycle transitions**
   - Priority: P0; dependencies: sprint prerequisites.
   - Acceptance/evidence: Valid transition matrix enforced; archive and reopen audited; invalid transitions denied.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-14) — `feature/WG-S3-01-event-lifecycle` from `6a0f5fa`. FR-04, AC-M04, BR-09, AT-14, D07. Event-service owns the new additive migration, internal lifecycle command, version checks, append-only history and transactional outbox. No public route, grant changes or deployment. Event admins still require explicit events.transition permission, excluded by the seeded role. Confirm delegation policy before API integration. Owner provisioning follows in WG-S3-02. The live authorization adapter, closure gate and relay are not connected in this slice.
+  - Windows, Node 26.3.1, pnpm 12.28.0 — `pnpm.cmd --filter @wgms/event-service run build`, `lint`, `typecheck` and `test` (46/46), plus `node apps/event-service/node_modules/prisma/build/index.js migrate deploy --schema apps/event-service/prisma/schema.prisma` and `node infra/postgres/verify-s3-01.mjs` on disposable PostgreSQL 16 with WGMS_TEST_EVENT_URL. Review required before acceptance. Keep history intact and use a forward migration for recovery.
 
 - [ ] **WG-S3-02 — Implement owner provisioning and assignment reconciliation**
   - Priority: P0; dependencies: WG-S3-01.
@@ -1976,7 +1979,7 @@ Features:
 ### 5.1 State Transitions
 
 - Gift: Pending → Verified, Rejected or Requires Correction. Requires Correction → Pending after resubmission. Verified → approved revision through a separate correction workflow, preserving the last approved value until replacement approval.
-- Event: Draft → Upcoming → Active → Completed → Archived. Cancellation and reopening require explicit authorization and audit history.
+- Event: Draft → Upcoming → Active → Completed → Archived. Only Draft, Upcoming and Active can transition to Cancelled, which is terminal. Reopening returns Archived to Completed. Both actions require an authorized owner or delegated event admin and a recorded reason.
 - RSVP: Pending → Attending, Not Attending or Maybe; later changes retain the latest response and relevant history.
 - Invitation delivery and RSVP response should be modeled separately, even if the UI presents a combined status.
 
@@ -2605,4 +2608,4 @@ Before coding, read the five documents under Docs and the [root engineering guid
 
 All Sprint 0 tasks, Gate `G0`, Sprint 1 tasks `WG-S1-01` through `WG-S1-07` and `WG-S1-09`, and Sprint 2 tasks `WG-S2-01` through `WG-S2-11` plus Gate `G1` are Done (`2026-12-11` approval). Gates `G2`–`G7` remain open.
 
-The [root engineering guide](../AGENT.md) governs all development work. `WG-S1-01`–`WG-S1-07`, `WG-S1-09`, and `WG-S2-01`–`WG-S2-11` (Gate `G1`) are approved Done (`2026-12-11`); `WG-S1-08` overrides are approved with hosted enforcement deferred and owner-provided audit evidence recorded (see WG-S1-08). Sprint 3 (`WG-S3-01`) is next.
+Sprint 3 began after G1 approval. WG-S3-01 awaits review. The remaining Sprint 1 evidence is a failed required check blocking a pull request on SareachGenZ/MSGM.

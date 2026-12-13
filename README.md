@@ -71,6 +71,16 @@ Ctrl+C stops the application servers. Docker services and their data remain
 available. Use `docker compose stop` to stop those services too. Restart
 `pnpm.cmd dev` after backend changes. Web changes reload automatically.
 
+### Recover pending wedding owners
+
+Local startup runs one recovery pass after User becomes ready. In a configured
+Event service environment, run `pnpm --filter @wgms/event-service run reconcile:owners`
+after building. Supply the runtime `EVENT_DATABASE_URL`, trusted `USER_SERVICE_ORIGIN`
+and `INTERNAL_SERVICE_TOKEN` through the service environment. Each invocation
+checks up to 25 pending drafts, oldest attempt first. It reports counts and
+exits nonzero on failures. Check User availability, active accounts and grants
+before retrying. Never manually restore revoked roles to clear a pending draft.
+
 ## Local PostgreSQL and RabbitMQ
 
 From the repository root, copy `.env.example` to `.env` if you have not already

@@ -1,4 +1,4 @@
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -157,6 +157,13 @@ async function main() {
     start(service + "-service", 4001 + i, env);
   }
   await Promise.all(services.map((_, i) => ready(4001 + i)));
+  // Run one bounded recovery pass only after User can confirm assignments.
+  const recovery = spawnSync(process.execPath, ["apps/event-service/dist/reconcile-owners.js"], {
+    env: { ...runtimeEnv, ...internal, EVENT_DATABASE_URL: urls.event },
+    stdio: "inherit",
+  });
+  if (recovery.status !== 0)
+    console.warn("Owner recovery incomplete. Pending weddings remain hidden.");
   start("gateway", 4000, {
     ...internal,
     ...issuer,

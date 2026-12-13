@@ -55,6 +55,7 @@ export interface RevokePlatformRoleInput {
 }
 
 export interface UpsertEventAssignmentInput {
+  readonly bootstrapOwner?: boolean;
   readonly eventId: string;
   readonly userId: string;
   readonly roleId: string;

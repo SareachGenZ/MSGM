@@ -523,6 +523,10 @@ export class PrismaRbacStore implements RbacStorePort {
   ): Promise<EventAssignmentRecord> {
     const client = this.prisma.getClient();
     return client.$transaction(async (tx) => {
+      if (input.bootstrapOwner) {
+        // Serialize retries even before the event has its first assignment row.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.eventId}::uuid::text, 0))`;
+      }
       const user = await tx.user.findUnique({ where: { id: input.userId } });
       if (!user) throw new UserNotFoundError();
       if (user.status === "DISABLED") throw new TargetUserInactiveError();
@@ -541,8 +545,21 @@ export class PrismaRbacStore implements RbacStorePort {
             roleId: input.roleId,
           },
         },
+        include: { role: { include: { permissions: { include: { permission: true } } } } },
       });
 
+      if (input.bootstrapOwner) {
+        if (user.status !== "ACTIVE") throw new TargetUserInactiveError();
+        if (!role.isSystem || role.name !== "OWNER") throw new RoleNotFoundError();
+        if (existing?.status === "ACTIVE") return mapAssignment(existing);
+        // Never reclaim a revoked/reassigned role or add a different initial owner.
+        if (
+          existing ||
+          (await tx.eventAssignment.findFirst({ where: { eventId: input.eventId } }))
+        ) {
+          throw new AssignmentAlreadyExistsError();
+        }
+      }
       let assignmentId: string;
       if (existing) {
         if (existing.status === "ACTIVE") {

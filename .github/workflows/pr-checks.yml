@@ -45,9 +45,11 @@ jobs:
           pnpm -r --if-present run db:migrate
           pnpm -r --if-present run db:generate
           node infra/postgres/verify-local.mjs
-          pnpm --filter @wgms/event-service run build
+          pnpm --filter @wgms/event-service --filter "@wgms/user-service..." run build
           source apps/event-service/.env.runtime.local
+          source apps/user-service/.env.runtime.local
           WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" node infra/postgres/verify-s3-01.mjs
+          WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" WGMS_TEST_USER_URL="$USER_DATABASE_URL" node infra/postgres/verify-s3-02.mjs
       - run: pnpm run format:check
       - run: pnpm run build
       - run: pnpm run lint

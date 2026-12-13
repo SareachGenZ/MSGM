@@ -813,7 +813,8 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 - [ ] **WG-S3-02 — Implement owner provisioning and assignment reconciliation**
   - Priority: P0; dependencies: WG-S3-01.
   - Acceptance/evidence: Partial assignment failure leaves event inaccessible until safe reconciliation.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-14) — `feature/WG-S3-02-owner-provisioning`, based on merged WG-S3-01 and local launcher `aec6809`. FR-04, AC-M04, NFR-04. Event migration `20261214020000_owner_provisioning`, staged creation, owner confirmation, retry and atomic outbox. User bootstrap rejects conflicts and revoked grants. The launcher runs one recovery pass. No new external endpoint or role grants. Preserve pending records on rollback and recover forward.
+  - Windows, Node 26.3.1, pnpm 12.28.0. `pnpm.cmd --filter @wgms/event-service --filter @wgms/user-service run` with build, lint, typecheck and test exited 0 (54 Event and 5 User tests). Disposable PostgreSQL 16, both service migration chains and `node infra/postgres/verify-s3-01.mjs`, `node infra/postgres/verify-s3-02.mjs` exited 0. Verified unavailability, lost acknowledgment, conflicting and concurrent retries, deactivation and revocation. Review pending before WG-S3-03.
 
 - [ ] **WG-S3-03 — Implement event settings, timezone and wedding metadata APIs**
   - Priority: P0; dependencies: WG-S3-01, WG-S3-02.

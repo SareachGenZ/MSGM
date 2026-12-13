@@ -156,8 +156,15 @@ Tables below are logical Prisma model specifications, not migration-ready schema
 | WeddingEvent | ownerId, title, coupleNames, startsAt, timezone, venue, location, contact, description, coverFileId, status, version | IDX owner/status, startsAt |
 | EventSetting | eventId UQ, allowedCurrencies, precisionPolicy, configJson, version | local FK; audited updates |
 | EventStatusHistory | eventId, actorId, fromStatus, toStatus, reason | IDX event/createdAt |
+| OwnerProvisioning | eventId, ownerId, requestKey, requestHash, correlationId, draft, assignmentId, lastAttemptAt | Unique owner/key, unique confirmed assignment, pending retry index |
 
 WG-S3-01 (D07 clarification, 2026-12-14). Only Draft, Upcoming and Active can transition to Cancelled, which is terminal. Reopening returns Archived to Completed. Both actions require an authorized owner or delegated event admin and a recorded reason. The internal lifecycle command requires current event scope and `events.transition`. Archive requires confirmation of closure. Each transition increments the expected version once and commits history and an `event.status_changed` outbox row together. The payload includes actorId, fromStatus, toStatus and historyId. Free-text reasons stay in event history.
+
+#### Owner provisioning (WG-S3-02)
+
+The internal create command derives the owner from the authenticated actor and checks current `events.create` with User. Event stores a private draft under an owner-scoped hashed idempotency key. A different payload with the same key conflicts. Only an active OWNER response matching the event, user and correlation ID from User's internal `POST /internal/events/{eventId}/owner-assignment` permits publication. User serializes bootstrap by event and replays a matching active assignment without changing authorization versions. A revoked grant or a conflicting initial assignment requires review.
+
+After confirmation, Event atomically stores the assignment receipt, clears the staged draft, creates the Draft wedding and enqueues `event.created`. No wedding row or creation message exists during an outage. A retry with the same key or a reconciliation pass rechecks authorization. A receipt never replaces current authorization on subsequent requests. The Event service owns its database and uses HTTP for User decisions. Public metadata APIs follow in WG-S3-03.
 
 ### 5.4 Guest Management database
 

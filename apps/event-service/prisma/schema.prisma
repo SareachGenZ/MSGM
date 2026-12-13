@@ -17,6 +17,22 @@ enum EventStatus {
   CANCELLED
 }
 
+// Staged requests have no WeddingEvent row until User confirms ownership.
+model OwnerProvisioning {
+  eventId       String   @id @default(uuid()) @db.Uuid
+  ownerId       String   @db.Uuid
+  requestKey    String
+  requestHash   String
+  correlationId String   @db.Uuid
+  draft         Json?
+  assignmentId  String?  @unique @db.Uuid
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  lastAttemptAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([ownerId, requestKey])
+  @@index([assignmentId, lastAttemptAt, eventId])
+}
+
 model WeddingEvent {
   id          String               @id @default(uuid()) @db.Uuid
   ownerId     String               @db.Uuid

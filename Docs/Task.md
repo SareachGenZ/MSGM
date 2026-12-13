@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprint 0 and Gate `G0` are complete, and Sprint 2 (`WG-S2-01` through `WG-S2-11`) plus Gate `G1` are complete (`2026-12-11` approval). `WG-S1-01` through `WG-S1-07` and `WG-S1-09` are Done (`2026-12-11`); `WG-S1-08` overrides are approved with hosted GitHub PR merges/branch protection pending. `WG-S3-01` is next (awaiting authorization to start Sprint 3).
+**Status:** Sprint 0 and Gate `G0` are complete, and Sprint 2 (`WG-S2-01` through `WG-S2-11`) plus Gate `G1` are complete (`2026-12-11` approval). `WG-S1-01` through `WG-S1-07` and `WG-S1-09` are Done (`2026-12-11`); `WG-S1-08` overrides are approved with hosted enforcement deferred for local development (see WG-S1-08, 2026-12-14). `WG-S3-01` is next (awaiting authorization to start Sprint 3).
 
 ## 1. Execution rules
 
@@ -686,6 +686,12 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - Tracking: owner Dim Sareach | branch `feature/WG-S1-07-outbox-audit-fixtures` | reviewer Dim Sareach (approved 2026-12-11).
 
 - [ ] **WG-S1-08 — Configure GitHub PR checks, dependency and secret scanning**
+  - **SareachGenZ/MSGM (2026-12-14).** Run the existing [WGMS verification workflow](https://github.com/SareachGenZ/MSGM/actions/workflows/pr-checks.yml) on pushes to main as well as pull requests, merge groups and manual dispatch. Verify protection separately on this repository. The DIMSAREACH ruleset below applies only to the prior repository.
+  - **Branch protection verified (2026-12-14).** GitHub reports `main` protected by the active [WGMS Main Protection ruleset](https://github.com/DIMSAREACH/MGMS/rules/29421681). It requires a pull request with zero required approvals, blocks deletion and force pushes, and lists no bypass actors. Required status checks remain off. After GitHub Actions resumes, require `WGMS verification` and verify a failing check blocks merge.
+  - **Local build verified, hosted acceptance deferred (2026-12-14).** The owner requested continuing local development without resolving GitHub billing. [DIMSAREACH/MGMS run 49139045316](https://github.com/DIMSAREACH/MGMS/actions/runs/49139045316) stopped before job execution. Main was unprotected. Keep CI enabled and this task open until Dim Sareach verifies the required check blocks a failing PR and records review. No release waiver.
+  - Windows, Node 26.3.1, pnpm 12.28.0, `feature/WG-S2-09-audit-events` at `45167eb`. Exit 0 for `pnpm.cmd run build`, `pnpm.cmd run lint`, `pnpm.cmd run typecheck`, `pnpm.cmd run test` (85 tests), `node infra/postgres/verify-local.mjs` (11 existing service databases), `node infra/postgres/verify-s1-07.mjs` (synthetic outbox, replay, audit) and `pnpm.cmd run smoke:local` (services, gateway and web). The workflow's pinned Gitleaks image ran `git --redact --log-opts="HEAD" .` read-only and offline, exit 0, 17 commits, no leaks.
+  - `pnpm.cmd run format:check` exited 1 on Windows CRLF files and untracked editor settings. The same Prettier check on tracked files exported with `git -c core.autocrlf=false checkout-index --all --prefix=<temp>/` exited 0. No bulk reformat. `pnpm.cmd audit --audit-level high` exited 1 on network access denial.
+  - Owner-supplied `pnpm.cmd audit` output (2026-12-14) showed one moderate [glob advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) and no high or critical findings, meeting the severity threshold. Audit exit code not supplied. Local `pnpm.cmd -r why glob` identified `glob@7.2.3` via Jest tooling. `pnpm.cmd -r why glob --prod` exited 0 with no paths. Track a compatible tooling upgrade before release. Hosted enforcement remains deferred.
   - Priority: P0; dependencies: WG-S1-01 (satisfied), WG-S1-02 (satisfied).
   - Acceptance/evidence: CI runs lint, typecheck, build, tests and scans; failed check blocks merge.
   - Status: **In Progress** (2026-12-11, overrides approved and hosted check verified). [PR workflow](../.github/workflows/pr-checks.yml) defines the stable check `WGMS verification`. It runs frozen installation, service migrations and isolation verification, formatting, build, lint, typecheck, tests, redacted Gitleaks history scanning and pnpm audit. High or critical advisories fail the check.
@@ -2598,4 +2604,4 @@ Before coding, read the five documents under Docs and the [root engineering guid
 
 All Sprint 0 tasks, Gate `G0`, Sprint 1 tasks `WG-S1-01` through `WG-S1-07` and `WG-S1-09`, and Sprint 2 tasks `WG-S2-01` through `WG-S2-11` plus Gate `G1` are Done (`2026-12-11` approval). Gates `G2`–`G7` remain open.
 
-The [root engineering guide](../AGENT.md) governs all development work. `WG-S1-01`–`WG-S1-07`, `WG-S1-09`, and `WG-S2-01`–`WG-S2-11` (Gate `G1`) are approved Done (`2026-12-11`); `WG-S1-08` overrides are approved with hosted GitHub PR check and branch protection pending. Sprint 3 (`WG-S3-01`) is next.
+The [root engineering guide](../AGENT.md) governs all development work. `WG-S1-01`–`WG-S1-07`, `WG-S1-09`, and `WG-S2-01`–`WG-S2-11` (Gate `G1`) are approved Done (`2026-12-11`); `WG-S1-08` overrides are approved with hosted enforcement deferred and owner-provided audit evidence recorded (see WG-S1-08). Sprint 3 (`WG-S3-01`) is next.

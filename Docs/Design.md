@@ -157,6 +157,8 @@ Tables below are logical Prisma model specifications, not migration-ready schema
 | EventSetting | eventId UQ, allowedCurrencies, precisionPolicy, configJson, version | local FK; audited updates |
 | EventStatusHistory | eventId, actorId, fromStatus, toStatus, reason | IDX event/createdAt |
 
+WG-S3-01 (D07 clarification, 2026-12-14). Only Draft, Upcoming and Active can transition to Cancelled, which is terminal. Reopening returns Archived to Completed. Both actions require an authorized owner or delegated event admin and a recorded reason. The internal lifecycle command requires current event scope and `events.transition`. Archive requires confirmation of closure. Each transition increments the expected version once and commits history and an `event.status_changed` outbox row together. The payload includes actorId, fromStatus, toStatus and historyId. Free-text reasons stay in event history.
+
 ### 5.4 Guest Management database
 
 | Model | Fields (in addition to common fields) | Constraints / indexes |

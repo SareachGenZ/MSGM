@@ -346,6 +346,7 @@ export class RbacService {
     const ownerRole = await this.store.findRoleByScopeName("EVENT", "OWNER");
     if (!ownerRole) throw new RoleNotFoundError();
     return this.store.createOrReactivateEventAssignment({
+      bootstrapOwner: true,
       eventId,
       userId: ownerUserId,
       roleId: ownerRole.id,

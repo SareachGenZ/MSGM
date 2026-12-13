@@ -5,6 +5,7 @@
   "type": "module",
   "description": "WGMS Wedding Event service (lifecycle, details, settings)",
   "scripts": {
+    "reconcile:owners": "node dist/reconcile-owners.js",
     "db:migrate": "node --env-file-if-exists=.env.migrate.local ./node_modules/prisma/build/index.js migrate deploy",
     "db:generate": "node --env-file-if-exists=.env.runtime.local ./node_modules/prisma/build/index.js generate",
     "build": "tsc -p tsconfig.json",

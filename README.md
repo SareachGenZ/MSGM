@@ -40,6 +40,47 @@ Private, authenticated wedding event, guest, invitation, gift collection, verifi
    pnpm run test
    ```
 
+## Run the local application
+
+After the frozen install and local `.env` setup above, start Docker Desktop.
+Set `NODE_ENV=development` in the root `.env` and use a loopback
+`BROKER_URL` with the configured RabbitMQ password and port. Leave service
+database variables unset in your shell. From the repository root run
+
+```powershell
+pnpm.cmd dev
+```
+
+The launcher starts PostgreSQL and RabbitMQ, provisions local service databases,
+applies pending migrations, generates Prisma clients and builds the backends.
+It starts eleven services on loopback ports 4001–4011, the gateway on 4000
+and Next.js in development mode on 3000. Stop independent copies first.
+
+When the launcher prints **WGMS ready**, open [the login page](http://localhost:3000/login).
+Read `EMAIL` and `PASSWORD` from the root `.env.dev-admin.local` file. It contains
+a randomly generated local test password in plain text. Keep it private, out
+of Git and backed up with the local test database. The platform administrator
+has no automatic access to private wedding data. Use only synthetic data.
+Restarting reuses the account and does not reset changed passwords or roles.
+
+While this local stack is running, use `pnpm.cmd dev:verify` in another terminal
+to check anonymous denial, credential sign-in, the dashboard, user management
+and logout. The check creates and revokes its own session.
+
+Ctrl+C stops the application servers. Docker services and their data remain
+available. Use `docker compose stop` to stop those services too. Restart
+`pnpm.cmd dev` after backend changes. Web changes reload automatically.
+
+### Recover pending wedding owners
+
+Local startup runs one recovery pass after User becomes ready. In a configured
+Event service environment, run `pnpm --filter @wgms/event-service run reconcile:owners`
+after building. Supply the runtime `EVENT_DATABASE_URL`, trusted `USER_SERVICE_ORIGIN`
+and `INTERNAL_SERVICE_TOKEN` through the service environment. Each invocation
+checks up to 25 pending drafts, oldest attempt first. It reports counts and
+exits nonzero on failures. Check User availability, active accounts and grants
+before retrying. Never manually restore revoked roles to clear a pending draft.
+
 ## Local PostgreSQL and RabbitMQ
 
 From the repository root, copy `.env.example` to `.env` if you have not already

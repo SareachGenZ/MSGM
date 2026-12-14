@@ -29,8 +29,9 @@ const PUBLIC_AUTH_POST_PATHS = new Set<string>([
 interface RoutePolicy {
   readonly scope: "SELF" | "PLATFORM" | "EVENT";
   readonly requiredPermission?: string;
+  readonly additionalPermissions?: readonly string[];
   readonly routeEventId?: string;
-  readonly upstream: "auth" | "user" | "audit" | "unimplemented";
+  readonly upstream: "auth" | "user" | "audit" | "event" | "guest" | "gift" | "unimplemented";
 }
 
 export interface GatewayProxyRequest {
@@ -158,11 +159,53 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
     return { scope: "PLATFORM", requiredPermission: "audit.read.platform", upstream: "audit" };
   }
 
+  if (pathname === "/events") {
+    if (upperMethod === "GET") return { scope: "SELF", upstream: "event" };
+    if (upperMethod === "POST")
+      return { scope: "PLATFORM", requiredPermission: "events.create", upstream: "event" };
+  }
   const eventMatch = /^\/events\/([^/]+)(\/.*)?$/.exec(pathname);
   if (eventMatch) {
     const routeEventId = eventMatch[1];
     const subPath = eventMatch[2] ?? "";
+    if (
+      upperMethod === "GET" &&
+      (subPath === "/gifts" || /^\/gifts\/(options|[0-9a-f-]{36})$/i.test(subPath))
+    ) {
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: subPath === "/gifts/options" ? "gifts.submit" : "gifts.read",
+        upstream: "gift",
+      };
+    }
+    if (upperMethod === "POST" && subPath === "/gifts") {
+      return { scope: "EVENT", routeEventId, requiredPermission: "gifts.submit", upstream: "gift" };
+    }
+    if (upperMethod === "POST" && subPath === "/transitions")
+      return {
+        scope: "EVENT",
+        routeEventId,
+        upstream: "event",
+        requiredPermission: "events.transition",
+      };
 
+    if (
+      (upperMethod === "GET" || upperMethod === "PATCH") &&
+      (subPath === "" || subPath === "/settings")
+    ) {
+      return {
+        scope: "EVENT",
+        routeEventId,
+        upstream: "event",
+        requiredPermission:
+          subPath === "/settings"
+            ? "settings.event.manage"
+            : upperMethod === "GET"
+              ? "events.read"
+              : "events.update",
+      };
+    }
     if (upperMethod === "GET" && subPath === "/audit-logs") {
       return {
         scope: "EVENT",
@@ -191,6 +234,68 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
         requiredPermission: "staff.manage",
         routeEventId,
         upstream: "user",
+      };
+    }
+
+    if (upperMethod === "GET" && subPath === "/guests/export") {
+      return {
+        scope: "EVENT",
+        requiredPermission: "reports.export",
+        additionalPermissions: ["guests.read"],
+        routeEventId,
+        upstream: "guest",
+      };
+    }
+
+    if (
+      (upperMethod === "GET" && (subPath === "/guests" || /^\/guests\/[^/]+$/.test(subPath))) ||
+      (upperMethod === "POST" && subPath === "/guests") ||
+      (upperMethod === "PATCH" && /^\/guests\/[^/]+$/.test(subPath)) ||
+      (upperMethod === "POST" && /^\/guests\/[^/]+\/archive$/.test(subPath))
+    ) {
+      const requiredPermission = subPath.endsWith("/archive")
+        ? "guests.archive"
+        : upperMethod === "GET"
+          ? "guests.read"
+          : "guests.write";
+      return {
+        scope: "EVENT",
+        requiredPermission,
+        routeEventId,
+        upstream: "guest",
+      };
+    }
+
+    if (
+      ((upperMethod === "GET" || upperMethod === "POST") &&
+        (subPath === "/guest-categories" || subPath === "/guest-groups")) ||
+      ((upperMethod === "PATCH" || upperMethod === "DELETE") &&
+        (/^\/guest-categories\/[^/]+$/.test(subPath) || /^\/guest-groups\/[^/]+$/.test(subPath))) ||
+      (upperMethod === "GET" && /^\/guest-groups\/[^/]+\/members$/.test(subPath)) ||
+      ((upperMethod === "PUT" || upperMethod === "DELETE") &&
+        /^\/guest-groups\/[^/]+\/members\/[^/]+$/.test(subPath))
+    ) {
+      return {
+        scope: "EVENT",
+        requiredPermission: "groups.manage",
+        routeEventId,
+        upstream: "guest",
+      };
+    }
+
+    if (
+      (upperMethod === "POST" &&
+        (subPath === "/guest-imports" || subPath === "/guest-imports/preview")) ||
+      (upperMethod === "GET" &&
+        (subPath === "/guest-imports" ||
+          /^\/guest-imports\/(?!preview$)[^/]+$/.test(subPath) ||
+          /^\/guest-imports\/(?!preview$)[^/]+\/errors$/.test(subPath)))
+    ) {
+      return {
+        scope: "EVENT",
+        requiredPermission: "guests.import",
+        routeEventId,
+        upstream: "guest",
       };
     }
 
@@ -288,6 +393,15 @@ export class GatewayProxyService {
     }
 
     const policy = classifyAuthenticatedRoute(upperMethod, subPath);
+    // A signing key alone cannot confirm a collector's session is still active.
+    if (policy.upstream === "gift" && !this.env.AUTH_SERVICE_ORIGIN) {
+      return errorResponse(
+        503,
+        "SERVICE_UNAVAILABLE",
+        "Session verification unavailable",
+        correlationId,
+      );
+    }
     const queryEventId = parsedUrl.searchParams.get("eventId");
     const { bodyEventId, bodyEventIdScope } = extractBodyScopeIds(req.body, queryEventId);
 
@@ -313,21 +427,17 @@ export class GatewayProxyService {
       );
     }
 
-    if (policy.upstream === "audit") {
-      return this.forwardToInternalService(
-        this.env.AUDIT_SERVICE_ORIGIN,
-        "Audit",
-        req,
-        subPath,
-        parsedUrl.search,
-        claims,
-        correlationId,
-      );
-    }
-
+    const services = {
+      user: [this.env.USER_SERVICE_ORIGIN, "User"],
+      event: [this.env.EVENT_SERVICE_ORIGIN, "Event"],
+      guest: [this.env.GUEST_SERVICE_ORIGIN, "Guest"],
+      audit: [this.env.AUDIT_SERVICE_ORIGIN, "Audit"],
+      gift: [this.env.GIFT_SERVICE_ORIGIN, "Gift"],
+    } as const;
+    const [origin, label] = services[policy.upstream];
     return this.forwardToInternalService(
-      this.env.USER_SERVICE_ORIGIN,
-      "User",
+      origin,
+      label,
       req,
       subPath,
       parsedUrl.search,
@@ -383,7 +493,7 @@ export class GatewayProxyService {
       return;
     }
 
-    await authorizeServiceRequest({
+    const snapshot = await authorizeServiceRequest({
       internalServiceBearerValid: true,
       claims,
       scope: policy.scope,
@@ -401,6 +511,13 @@ export class GatewayProxyService {
           timeoutMs: this.env.UPSTREAM_TIMEOUT_MS,
         }),
     });
+
+    if (
+      policy.additionalPermissions &&
+      policy.additionalPermissions.some((perm) => !snapshot.eventPermissions.includes(perm))
+    ) {
+      throw new AuthzForbiddenError();
+    }
   }
 
   private async forwardToPublicAuth(
@@ -559,8 +676,17 @@ export class GatewayProxyService {
     if (cacheControl) {
       responseHeaders["cache-control"] = cacheControl;
     }
+    const contentDisposition = upstreamResponse.headers.get("content-disposition");
+    if (contentDisposition) {
+      responseHeaders["content-disposition"] = contentDisposition;
+    }
+    const contentTypeOptions = upstreamResponse.headers.get("x-content-type-options");
+    if (contentTypeOptions) {
+      responseHeaders["x-content-type-options"] = contentTypeOptions;
+    }
 
-    const text = await upstreamResponse.text();
+    const rawBuffer = Buffer.from(await upstreamResponse.arrayBuffer());
+    const text = rawBuffer.toString("utf8");
     let body: unknown = text;
     if (text.length === 0) {
       body = undefined;

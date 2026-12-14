@@ -102,6 +102,20 @@ export async function assertWgmsBrokerTopology(channel: Channel): Promise<void> 
   await channel.assertExchange(WGMS_DOMAIN_DLX, "direct", { durable: true });
 }
 
+async function bindDurableQueue(channel: Channel, queueName: string, keys: readonly string[]) {
+  const dead = queueName + ".dlq";
+  await channel.assertQueue(dead, { durable: true });
+  await channel.bindQueue(dead, WGMS_DOMAIN_DLX, dead);
+  await channel.assertQueue(queueName, {
+    durable: true,
+    arguments: {
+      "x-dead-letter-exchange": WGMS_DOMAIN_DLX,
+      "x-dead-letter-routing-key": dead,
+    },
+  });
+  for (const key of keys) await channel.bindQueue(queueName, WGMS_DOMAIN_EXCHANGE, key);
+}
+
 /**
  * Serializes an OutboxEvent record into the ADR-003 DomainEventEnvelope wire format,
  * redacting any residual secrets before network transit.
@@ -135,7 +149,10 @@ export class RabbitMqDomainPublisher implements DomainEventPublisher {
   private connectPromise: Promise<ConfirmChannel> | null = null;
   private closed = false;
 
-  constructor(private readonly brokerUrl: string) {}
+  constructor(
+    private readonly brokerUrl: string,
+    private readonly binding?: { queueName: string; routingKeys: readonly string[] },
+  ) {}
 
   private async getChannel(): Promise<ConfirmChannel> {
     if (this.closed) {
@@ -162,7 +179,15 @@ export class RabbitMqDomainPublisher implements DomainEventPublisher {
         ch.on("error", () => {
           this.channel = null;
         });
-        await assertWgmsBrokerTopology(ch);
+        try {
+          await assertWgmsBrokerTopology(ch);
+          // A confirm alone cannot distinguish a routed message from an unbound topic.
+          if (this.binding)
+            await bindDurableQueue(ch, this.binding.queueName, this.binding.routingKeys);
+        } catch (error) {
+          await conn.close().catch(() => undefined);
+          throw error;
+        }
         this.connection = conn;
         this.channel = ch;
         return ch;
@@ -307,20 +332,7 @@ export class RabbitMqDomainConsumer {
     const channel = await conn.createChannel();
     await assertWgmsBrokerTopology(channel);
 
-    const dlqRoutingKey = `${this.options.queueName}.dlq`;
-    await channel.assertQueue(dlqRoutingKey, { durable: true });
-    await channel.bindQueue(dlqRoutingKey, WGMS_DOMAIN_DLX, dlqRoutingKey);
-
-    await channel.assertQueue(this.options.queueName, {
-      durable: true,
-      arguments: {
-        "x-dead-letter-exchange": WGMS_DOMAIN_DLX,
-        "x-dead-letter-routing-key": dlqRoutingKey,
-      },
-    });
-    for (const key of this.options.routingKeys) {
-      await channel.bindQueue(this.options.queueName, WGMS_DOMAIN_EXCHANGE, key);
-    }
+    await bindDurableQueue(channel, this.options.queueName, this.options.routingKeys);
 
     await channel.prefetch(this.options.prefetchCount ?? 10);
     const maxAttempts = this.options.maxAttempts ?? DEFAULT_MAX_CONSUMER_ATTEMPTS;

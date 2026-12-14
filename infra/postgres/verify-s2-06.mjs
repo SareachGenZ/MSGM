@@ -1,3 +1,4 @@
+import { startStaffStateFixture } from "./staff-state-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
@@ -124,6 +125,7 @@ async function main() {
   const signingKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 
   const spawned = [];
+  const staffState = await startStaffStateFixture([eventA, eventB], internalToken);
 
   try {
     const roles = await userPrisma.role.findMany();
@@ -209,6 +211,7 @@ async function main() {
         SERVICE_NAME: "user-service",
         LOG_LEVEL: "warn",
         USER_DATABASE_URL: userUrl,
+        EVENT_SERVICE_ORIGIN: staffState.origin,
         INTERNAL_SERVICE_TOKEN: internalToken,
       },
     );
@@ -383,6 +386,7 @@ async function main() {
       "PASS [WG-S2-06 Gateway + Auth + User RBAC + Session/Deactivation PostgreSQL verification]",
     );
   } finally {
+    staffState.close();
     await Promise.allSettled(spawned.map((proc) => stopProcess(proc)));
     await authPrisma.session.deleteMany({ where: { userId: { in: [adminId, memberId] } } });
     await authPrisma.credential.deleteMany({ where: { userId: { in: [adminId, memberId] } } });

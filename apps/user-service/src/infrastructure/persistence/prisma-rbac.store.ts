@@ -135,6 +135,21 @@ export class PrismaRbacStore implements RbacStorePort {
     return row ? mapRole(row) : null;
   }
 
+  async readableEventIds(userId: string, after?: string) {
+    const rows = await this.prisma.getClient().eventAssignment.groupBy({
+      by: ["eventId"],
+      where: {
+        userId,
+        user: { status: "ACTIVE" },
+        status: "ACTIVE",
+        eventId: after ? { gt: after } : undefined,
+        role: { scope: "EVENT", permissions: { some: { permission: { code: "events.read" } } } },
+      },
+      orderBy: { eventId: "asc" },
+      take: 101,
+    });
+    return rows.map((row) => row.eventId);
+  }
   async getEffectivePermissions(
     userId: string,
     eventId?: string,
@@ -170,6 +185,7 @@ export class PrismaRbacStore implements RbacStorePort {
       }
     }
 
+    const eventRoles: string[] = [];
     const eventSet = new Set<string>();
     let hasEventAccess = false;
     if (eventId) {
@@ -180,6 +196,7 @@ export class PrismaRbacStore implements RbacStorePort {
       hasEventAccess = assignments.length > 0;
       for (const assignment of assignments) {
         if (assignment.role.scope === "EVENT") {
+          if (assignment.role.isSystem) eventRoles.push(assignment.role.name);
           for (const rp of assignment.role.permissions) {
             eventSet.add(rp.permission.code);
           }
@@ -192,6 +209,7 @@ export class PrismaRbacStore implements RbacStorePort {
       isActive: true,
       authzVersion: user.authzVersion,
       platformPermissions: Array.from(platformSet).sort(),
+      eventRoles,
       eventPermissions: Array.from(eventSet).sort(),
       hasEventAccess,
     };
@@ -523,10 +541,8 @@ export class PrismaRbacStore implements RbacStorePort {
   ): Promise<EventAssignmentRecord> {
     const client = this.prisma.getClient();
     return client.$transaction(async (tx) => {
-      if (input.bootstrapOwner) {
-        // Serialize retries even before the event has its first assignment row.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.eventId}::uuid::text, 0))`;
-      }
+      // Serialize grant and reactivation retries, including concurrent owner bootstrap.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.eventId}::uuid::text, 0))`;
       const user = await tx.user.findUnique({ where: { id: input.userId } });
       if (!user) throw new UserNotFoundError();
       if (user.status === "DISABLED") throw new TargetUserInactiveError();

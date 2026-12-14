@@ -153,6 +153,18 @@ async function main() {
     const env = { [service.toUpperCase() + "_DATABASE_URL"]: urls[service] };
     if (["auth", "user", "audit"].includes(service))
       Object.assign(env, internal, { BROKER_URL: broker.href });
+    if (service === "user") Object.assign(env, { EVENT_SERVICE_ORIGIN: origin(4003) });
+    if (service === "event") Object.assign(env, internal);
+    if (service === "collection")
+      Object.assign(env, { INTERNAL_SERVICE_TOKEN: internal.INTERNAL_SERVICE_TOKEN });
+    if (service === "gift")
+      Object.assign(env, internal, {
+        BROKER_URL: broker.href,
+        EVENT_SERVICE_ORIGIN: origin(4003),
+        GUEST_SERVICE_ORIGIN: origin(4004),
+        COLLECTION_SERVICE_ORIGIN: origin(4007),
+      });
+    if (service === "guest") Object.assign(env, internal, { EVENT_SERVICE_ORIGIN: origin(4003) });
     if (service === "auth") Object.assign(env, issuer, { JWT_SIGNING_PRIVATE_KEY_PEM: signingKey });
     start(service + "-service", 4001 + i, env);
   }
@@ -168,6 +180,9 @@ async function main() {
     ...internal,
     ...issuer,
     AUTH_SERVICE_ORIGIN: origin(4001),
+    EVENT_SERVICE_ORIGIN: origin(4003),
+    GUEST_SERVICE_ORIGIN: origin(4004),
+    GIFT_SERVICE_ORIGIN: origin(4006),
     AUDIT_SERVICE_ORIGIN: origin(4011),
     JWKS_URL: origin(4001) + "/.well-known/jwks.json",
     GATEWAY_MONITOR_TOKEN: randomSecret(),

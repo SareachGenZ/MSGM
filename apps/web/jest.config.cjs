@@ -21,6 +21,7 @@ module.exports = {
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
     "^@wgms/contracts$": "<rootDir>/../../packages/contracts/src/index.ts",
+    "^@wgms/validation$": "<rootDir>/../../packages/validation/src/index.ts",
     "^@wgms/api-client$": "<rootDir>/../../packages/api-client/src/index.ts",
     "^@wgms/ui$": "<rootDir>/../../packages/ui/src/index.ts",
     "^(\\.{1,2}/.*)\\.js$": "$1",

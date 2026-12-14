@@ -31,7 +31,7 @@ export const cursorPaginationQuerySchema = z
   })
   .strict();
 
-function addCurrencyAmountIssue(
+function canonicalAmount(
   amount: string,
   currency: (typeof CURRENCY_CODES)[number],
   ctx: z.RefinementCtx,
@@ -44,7 +44,9 @@ function addCurrencyAmountIssue(
       message: result.message,
       path,
     });
+    return z.NEVER;
   }
+  return result.canonical;
 }
 
 export const createCashGiftSchema = z
@@ -59,9 +61,10 @@ export const createCashGiftSchema = z
     notes: z.string().max(1000).optional(),
   })
   .strict()
-  .superRefine((data, ctx) => {
-    addCurrencyAmountIssue(data.amount, data.currency, ctx, ["amount"]);
-  });
+  .transform((data, ctx) => ({
+    ...data,
+    amount: canonicalAmount(data.amount, data.currency, ctx, ["amount"]),
+  }));
 
 const nonCashGiftBase = {
   guestId: uuidSchema,
@@ -74,13 +77,12 @@ const nonCashGiftBase = {
   notes: z.string().max(1000).optional(),
 };
 
-function refineEstimatePair(
-  data: {
+function normalizeEstimate<
+  T extends {
     estimateAmount?: string | null;
     estimateCurrency?: (typeof CURRENCY_CODES)[number] | null;
   },
-  ctx: z.RefinementCtx,
-) {
+>(data: T, ctx: z.RefinementCtx): T {
   const hasAmount = data.estimateAmount !== undefined && data.estimateAmount !== null;
   const hasCurrency = data.estimateCurrency !== undefined && data.estimateCurrency !== null;
   if (hasAmount !== hasCurrency) {
@@ -89,11 +91,15 @@ function refineEstimatePair(
       message: "estimateAmount and estimateCurrency must both be provided or both null/omitted",
       path: [hasAmount ? "estimateCurrency" : "estimateAmount"],
     });
-    return;
+    return z.NEVER;
   }
-  if (hasAmount && hasCurrency && data.estimateAmount && data.estimateCurrency) {
-    addCurrencyAmountIssue(data.estimateAmount, data.estimateCurrency, ctx, ["estimateAmount"]);
-  }
+  if (data.estimateAmount == null || data.estimateCurrency == null) return data;
+  return {
+    ...data,
+    estimateAmount: canonicalAmount(data.estimateAmount, data.estimateCurrency, ctx, [
+      "estimateAmount",
+    ]),
+  };
 }
 
 export const createPhysicalGiftSchema = z
@@ -103,7 +109,7 @@ export const createPhysicalGiftSchema = z
     fileIds: z.array(uuidSchema).max(10).optional(),
   })
   .strict()
-  .superRefine(refineEstimatePair);
+  .transform(normalizeEstimate);
 
 export const createOtherGiftSchema = z
   .object({
@@ -111,13 +117,27 @@ export const createOtherGiftSchema = z
     type: z.literal("OTHER"),
   })
   .strict()
-  .superRefine(refineEstimatePair);
+  .transform(normalizeEstimate);
 
 export const createGiftRequestSchema = z.discriminatedUnion("type", [
   createCashGiftSchema,
   createPhysicalGiftSchema,
   createOtherGiftSchema,
 ]);
+
+/** Pass the current event settings from the service, never from the request body. */
+export function giftRequestForCurrencies(allowed: readonly (typeof CURRENCY_CODES)[number][]) {
+  return createGiftRequestSchema.superRefine((gift, ctx) => {
+    const currency = gift.type === "CASH" ? gift.currency : gift.estimateCurrency;
+    if (currency != null && !allowed.includes(currency)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [gift.type === "CASH" ? "currency" : "estimateCurrency"],
+        message: "Currency is not enabled for this wedding",
+      });
+    }
+  });
+}
 
 export const giftDecisionRequestSchema = z
   .object({

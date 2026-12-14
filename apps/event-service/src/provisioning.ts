@@ -1,3 +1,4 @@
+import { text, timezone } from "./event-fields.js";
 import { createHash, randomUUID } from "node:crypto";
 import { BadRequestException, ConflictException } from "@nestjs/common";
 import { z } from "zod";
@@ -5,8 +6,13 @@ import { Prisma, type OwnerProvisioning, type PrismaClient } from "../generated/
 import type { OwnerAuthority } from "./owner-client.js";
 
 const draftSchema = z.strictObject({
-  title: z.string().trim().min(1),
-  coupleNames: z.array(z.string().trim().min(1)).min(1),
+  title: text,
+  timezone: timezone.optional(),
+  venue: text.optional(),
+  location: text.optional(),
+  contact: text.optional(),
+  description: text.optional(),
+  coupleNames: z.array(text).min(1),
   startsAt: z.iso.datetime({ offset: true }),
 });
 const creationContext = z.strictObject({

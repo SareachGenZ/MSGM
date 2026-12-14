@@ -19,6 +19,7 @@ import { verifyInternalServiceBearer } from "@wgms/authz";
 import { RbacService } from "../../application/rbac/rbac.service.js";
 import { SERVICE_ENV_TOKEN, type ServiceEnv } from "../../config/env.js";
 import {
+  EventReadOnlyError,
   AssignmentAlreadyExistsError,
   AssignmentNotFoundError,
   AssignmentVersionConflictError,
@@ -103,7 +104,11 @@ function mapRbacError(error: unknown, correlationId: string): HttpException {
   ) {
     return buildErrorException(404, "NOT_FOUND", error.message, correlationId);
   }
-  if (error instanceof RoleAlreadyExistsError || error instanceof AssignmentAlreadyExistsError) {
+  if (
+    error instanceof EventReadOnlyError ||
+    error instanceof RoleAlreadyExistsError ||
+    error instanceof AssignmentAlreadyExistsError
+  ) {
     return buildErrorException(409, "CONFLICT", error.message, correlationId);
   }
   if (
@@ -401,7 +406,7 @@ export class EventAssignmentsController {
       throw buildErrorException(400, "VALIDATION_ERROR", "Invalid event ID", correlationId);
     }
     try {
-      const items = await this.rbac.listEventAssignments(actorId, eventId);
+      const items = await this.rbac.listEventAssignments(actorId, eventId, correlationId);
       return { data: items, correlationId };
     } catch (error) {
       throw mapRbacError(error, correlationId);
@@ -546,6 +551,26 @@ export class InternalRbacController {
     @Inject(SERVICE_ENV_TOKEN) private readonly env: ServiceEnv,
     @Inject(RbacService) private readonly rbac: RbacService,
   ) {}
+
+  @Get("users/:userId/readable-events")
+  @Header("cache-control", "no-store")
+  async readableEvents(
+    @Param("userId") userId: string,
+    @Headers("authorization") auth: string,
+    @Headers("x-correlation-id") correlationHeader: string,
+    @Query("after") after?: string,
+  ) {
+    const correlationId = resolveCorrelationId(correlationHeader);
+    if (!verifyInternalServiceBearer(auth, this.env.INTERNAL_SERVICE_TOKEN))
+      throw buildErrorException(404, "NOT_FOUND", "Resource not found", correlationId);
+    if (
+      !UUID_REGEX.test(userId) ||
+      (after !== undefined && (typeof after !== "string" || !UUID_REGEX.test(after)))
+    )
+      throw buildErrorException(400, "VALIDATION_ERROR", "Invalid identifier", correlationId);
+    const ids = await this.rbac.readableEventIds(userId, after);
+    return { data: { userId, ids: ids.slice(0, 100), hasMore: ids.length > 100 }, correlationId };
+  }
 
   @Get("users/:userId/permissions")
   @Header("cache-control", "no-store")

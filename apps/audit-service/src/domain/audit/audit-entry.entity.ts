@@ -80,6 +80,29 @@ export function normalizeIncomingAuditEnvelope(raw: unknown): PersistAuditEntryI
   const parsed = incomingAuditEnvelopeSchema.parse(raw);
   const payload = parsed.payload;
 
+  // Submission projections include private reporting fields. Keep a bounded audit
+  // summary, including for records queued before attachment support.
+  if (parsed.eventType === "gift.submitted") {
+    const change = z
+      .object({
+        type: z.enum(["CASH", "PHYSICAL", "OTHER"]),
+        status: z.literal("PENDING"),
+        attachmentCount: z.int().min(0).max(10).optional(),
+      })
+      .parse(payload);
+    return {
+      eventId: asOptionalUuid(parsed.eventIdScope),
+      actorId: asOptionalUuid(payload.collectorId),
+      action: parsed.eventType,
+      resourceType: "Gift",
+      resourceId: parsed.aggregateId,
+      safeChangeJson: change,
+      correlationId: parsed.correlationId,
+      sourceEventId: parsed.eventId,
+      occurredAt: new Date(parsed.occurredAt),
+    };
+  }
+
   const actorId = asOptionalUuid(payload.actorId) ?? asOptionalUuid(payload.actorUserId);
   const action =
     typeof payload.action === "string" && payload.action.trim().length > 0

@@ -6,6 +6,10 @@ const serviceEnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4004),
   SERVICE_NAME: z.string().min(1).default("guest-service"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug"]).default("info"),
+  USER_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  EVENT_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  FILE_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  INTERNAL_SERVICE_TOKEN: z.string().min(32).optional(),
   DATABASE_URL: z.string().url().optional(),
 });
 
@@ -25,6 +29,10 @@ export function parseServiceEnv(
     PORT: rawEnv.PORT,
     SERVICE_NAME: rawEnv.SERVICE_NAME,
     LOG_LEVEL: rawEnv.LOG_LEVEL,
+    USER_SERVICE_ORIGIN: rawEnv.USER_SERVICE_ORIGIN || undefined,
+    EVENT_SERVICE_ORIGIN: rawEnv.EVENT_SERVICE_ORIGIN || undefined,
+    FILE_SERVICE_ORIGIN: rawEnv.FILE_SERVICE_ORIGIN || undefined,
+    INTERNAL_SERVICE_TOKEN: rawEnv.INTERNAL_SERVICE_TOKEN || undefined,
     DATABASE_URL: rawEnv.DATABASE_URL ?? rawEnv.GUEST_DATABASE_URL,
   });
   if (!parsed.success) {

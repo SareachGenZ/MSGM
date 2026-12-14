@@ -89,6 +89,7 @@ export interface RbacStorePort {
   listRoles(): Promise<readonly RoleRecord[]>;
   findRoleById(roleId: string): Promise<RoleRecord | null>;
   findRoleByScopeName(scope: RoleScope, name: string): Promise<RoleRecord | null>;
+  readableEventIds(userId: string, after?: string): Promise<string[]>;
   getEffectivePermissions(
     userId: string,
     eventId?: string,

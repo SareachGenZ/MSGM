@@ -4,6 +4,8 @@ import type { INestApplication } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { verifyInternalServiceBearer } from "@wgms/authz";
 import { AppModule } from "../app.module.js";
+import { GatewayProxyService } from "./gateway-proxy.service.js";
+import { parseServiceEnv } from "../config/env.js";
 
 const INTERNAL_TOKEN = "wgms-test-internal-service-token-32chars-minimum";
 const ADMIN_USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -70,6 +72,8 @@ describe("GatewayProxy perimeter authorization and service boundary", () => {
   let authServer: Server;
   let userServer: Server;
   let auditServer: Server;
+  let eventServer: Server;
+  let guestServer: Server;
   let authOrigin = "";
   let userOrigin = "";
   let auditOrigin = "";
@@ -95,6 +99,10 @@ describe("GatewayProxy perimeter authorization and service boundary", () => {
     headers: IncomingMessage["headers"];
   }> = [];
   const capturedUpstreamAuditRequests: Array<{
+    path: string;
+    headers: IncomingMessage["headers"];
+  }> = [];
+  const capturedUpstreamGuestRequests: Array<{
     path: string;
     headers: IncomingMessage["headers"];
   }> = [];
@@ -259,6 +267,41 @@ describe("GatewayProxy perimeter authorization and service boundary", () => {
       sendJson(res, 404, { error: { code: "NOT_FOUND", message: "Not found" } });
     });
 
+    eventServer = createServer((req, res) => {
+      if (!verifyInternalServiceBearer(req.headers.authorization, INTERNAL_TOKEN)) {
+        sendJson(res, 401, {});
+        return;
+      }
+      sendJson(res, 200, { actor: req.headers["x-actor-id"], path: req.url, method: req.method });
+    });
+    process.env.EVENT_SERVICE_ORIGIN = await listenHttpServer(eventServer);
+
+    guestServer = createServer(async (req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      capturedUpstreamGuestRequests.push({ path: url.pathname, headers: req.headers });
+      if (!verifyInternalServiceBearer(req.headers.authorization, INTERNAL_TOKEN)) {
+        sendJson(res, 401, {});
+        return;
+      }
+      if (req.method === "POST") {
+        await readJsonBody(req);
+      }
+      if (req.method === "GET" && url.pathname.endsWith("/guests/export")) {
+        res.writeHead(200, {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="guests.csv"',
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+        });
+        res.end("id,name\r\n");
+        return;
+      }
+      sendJson(res, req.method === "POST" && !url.pathname.endsWith("/archive") ? 201 : 200, {
+        data: { path: url.pathname, actor: req.headers["x-actor-id"] },
+        correlationId: randomUUID(),
+      });
+    });
+    process.env.GUEST_SERVICE_ORIGIN = await listenHttpServer(guestServer);
     authOrigin = await listenHttpServer(authServer);
     userOrigin = await listenHttpServer(userServer);
     auditOrigin = await listenHttpServer(auditServer);
@@ -285,6 +328,8 @@ describe("GatewayProxy perimeter authorization and service boundary", () => {
     await closeHttpServer(authServer);
     await closeHttpServer(userServer);
     await closeHttpServer(auditServer);
+    await closeHttpServer(eventServer);
+    await closeHttpServer(guestServer);
     process.env = originalEnv;
   });
 
@@ -295,6 +340,7 @@ describe("GatewayProxy perimeter authorization and service boundary", () => {
     capturedUpstreamUserRequests.length = 0;
     capturedUpstreamAuthRequests.length = 0;
     capturedUpstreamAuditRequests.length = 0;
+    capturedUpstreamGuestRequests.length = 0;
 
     userState.set(ADMIN_USER_ID, {
       isActive: true,
@@ -487,6 +533,51 @@ describe("GatewayProxy perimeter authorization and service boundary", () => {
     expect(usersRes.status).toBe(403);
   });
 
+  it("authorizes listing, creation and transitions separately", async () => {
+    const { token } = issueToken(MEMBER_USER_ID);
+    const call = (path: string, method: string) =>
+      fetch(gatewayOrigin + "/api/v1/events" + path, {
+        method,
+        headers: { authorization: "Bearer " + token },
+      });
+    expect((await call("", "GET")).status).toBe(200);
+    expect((await call("", "POST")).status).toBe(403);
+    expect((await call("/" + EVENT_A_ID + "/transitions", "POST")).status).toBe(403);
+    const member = userState.get(MEMBER_USER_ID);
+    member?.platformPermissions.push("events.create");
+    member?.eventPermissionsByEvent[EVENT_A_ID]?.push("events.transition");
+    expect((await call("", "POST")).status).toBe(200);
+    expect((await call("/" + EVENT_A_ID + "/transitions", "POST")).status).toBe(200);
+    expect((await call("/" + EVENT_B_ID + "/transitions", "POST")).status).toBe(403);
+  });
+
+  it("forwards event details and settings with separate grants and verified identity", async () => {
+    const { token } = issueToken(MEMBER_USER_ID);
+    const call = (method: string, path = "", eventId = EVENT_A_ID) =>
+      fetch(gatewayOrigin + "/api/v1/events/" + eventId + path, {
+        method,
+        headers: { authorization: "Bearer " + token, "x-actor-id": ADMIN_USER_ID },
+      });
+    const read = await call("GET");
+    expect(await read.json()).toEqual({
+      actor: MEMBER_USER_ID,
+      path: "/events/" + EVENT_A_ID,
+      method: "GET",
+    });
+    expect((await call("GET", "", EVENT_B_ID)).status).toBe(403);
+    expect((await call("PATCH")).status).toBe(403);
+    expect((await call("GET", "/settings")).status).toBe(403);
+    const grants = userState.get(MEMBER_USER_ID)?.eventPermissionsByEvent[EVENT_A_ID];
+    if (!grants) throw new Error("Missing member fixture");
+    grants.push("events.update");
+    expect((await call("PATCH")).status).toBe(200);
+    expect((await call("PATCH", "/settings")).status).toBe(403);
+    grants.push("settings.event.manage");
+    expect((await call("GET", "/settings")).status).toBe(200);
+    expect((await call("PATCH", "/settings")).status).toBe(200);
+    expect((await call("PATCH", "/settings", EVENT_B_ID)).status).toBe(403);
+  });
+
   it("enforces event scope isolation, D03 boundary, and cross-scope body/query ID mismatches", async () => {
     const { token: memberToken } = issueToken(MEMBER_USER_ID);
     const { token: platformToken } = issueToken(PLATFORM_READER_ID);
@@ -501,7 +592,7 @@ describe("GatewayProxy perimeter authorization and service boundary", () => {
     });
     expect(crossEventRead.status).toBe(403);
 
-    // Unimplemented downstream event route still returns 403 for unassigned event, 404 when authorized.
+    // Membership alone does not grant access to monetary records.
     const crossEventGifts = await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_B_ID}/gifts`, {
       headers: { authorization: `Bearer ${memberToken}` },
     });
@@ -510,7 +601,7 @@ describe("GatewayProxy perimeter authorization and service boundary", () => {
     const allowedEventGifts = await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/gifts`, {
       headers: { authorization: `Bearer ${memberToken}` },
     });
-    expect(allowedEventGifts.status).toBe(404);
+    expect(allowedEventGifts.status).toBe(403);
 
     // Cross-scope ID mismatch in body or query is denied with 403.
     const mismatchBody = await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/assignments`, {
@@ -651,5 +742,303 @@ describe("GatewayProxy perimeter authorization and service boundary", () => {
       "/admin/audit-logs",
       `/events/${EVENT_A_ID}/audit-logs`,
     ]);
+  });
+
+  it("enforces guest route permissions, cross-event checks, and internal concealment", async () => {
+    const guestId = randomUUID();
+    const state = userState.get(MEMBER_USER_ID);
+    if (!state) throw new Error("Expected member state");
+    state.eventPermissionsByEvent[EVENT_A_ID] = ["guests.read", "guests.write"];
+    const { token: collectorToken } = issueToken(MEMBER_USER_ID);
+    const { token: adminToken } = issueToken(ADMIN_USER_ID);
+
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guests`, {
+          headers: { authorization: `Bearer ${collectorToken}` },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guests`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${collectorToken}`,
+            "content-type": "application/json",
+            "x-actor-id": ADMIN_USER_ID,
+          },
+          body: JSON.stringify({ name: "Allowed Guest" }),
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guests/${guestId}/archive`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${collectorToken}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ expectedVersion: 1 }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guests`, {
+          headers: { authorization: `Bearer ${adminToken}` },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/internal/events/${EVENT_A_ID}/guests/${guestId}`, {
+          headers: { authorization: `Bearer ${collectorToken}` },
+        })
+      ).status,
+    ).toBe(404);
+    expect(capturedUpstreamGuestRequests).toHaveLength(2);
+    expect(capturedUpstreamGuestRequests[1]?.headers["x-actor-id"]).toBe(MEMBER_USER_ID);
+  });
+
+  it("enforces groups.manage on guest category and group membership gateway routes", async () => {
+    const groupId = randomUUID();
+    const guestId = randomUUID();
+    const state = userState.get(MEMBER_USER_ID);
+    if (!state) throw new Error("Expected member state");
+
+    state.eventPermissionsByEvent[EVENT_A_ID] = ["guests.read", "guests.write"];
+    const { token: noManageToken } = issueToken(MEMBER_USER_ID);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-categories`, {
+          headers: { authorization: `Bearer ${noManageToken}` },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(
+          `${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-groups/${groupId}/members/${guestId}`,
+          { method: "PUT", headers: { authorization: `Bearer ${noManageToken}` } },
+        )
+      ).status,
+    ).toBe(403);
+
+    state.eventPermissionsByEvent[EVENT_A_ID] = ["groups.manage"];
+    const { token: managerToken } = issueToken(MEMBER_USER_ID);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-categories`, {
+          headers: { authorization: `Bearer ${managerToken}` },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(
+          `${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-groups/${groupId}/members/${guestId}`,
+          { method: "PUT", headers: { authorization: `Bearer ${managerToken}` } },
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_B_ID}/guest-groups`, {
+          headers: { authorization: `Bearer ${managerToken}` },
+        })
+      ).status,
+    ).toBe(403);
+  });
+
+  it("routes guest duplicate-hint checks through guests.read permission", async () => {
+    const state = userState.get(MEMBER_USER_ID);
+    if (!state) throw new Error("Expected member state");
+    state.eventPermissionsByEvent[EVENT_A_ID] = ["guests.read"];
+    const { token: readerToken } = issueToken(MEMBER_USER_ID);
+    const { token: adminToken } = issueToken(ADMIN_USER_ID);
+
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guests/duplicates?name=Sokha`, {
+          headers: { authorization: `Bearer ${readerToken}` },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guests/duplicates?name=Sokha`, {
+          headers: { authorization: `Bearer ${adminToken}` },
+        })
+      ).status,
+    ).toBe(403);
+  });
+
+  it("denies gift submission for members without gifts.submit", async () => {
+    const { token } = issueToken(MEMBER_USER_ID);
+    const response = await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/gifts`, {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "idempotency-key": randomUUID() },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it("requires live session verification for gift writes even with standalone JWKS", async () => {
+    const service = new GatewayProxyService(
+      parseServiceEnv({ ...process.env, AUTH_SERVICE_ORIGIN: undefined }),
+    );
+    const { token } = issueToken(MEMBER_USER_ID);
+    const result = await service.handleApiRequest({
+      method: "POST",
+      originalUrl: `/api/v1/events/${EVENT_A_ID}/gifts`,
+      headers: { authorization: "Bearer " + token },
+      body: {},
+    });
+    expect(result.status).toBe(503);
+  });
+
+  it("enforces guests.import on guest CSV preview, import job, and error routes", async () => {
+    const jobId = randomUUID();
+    const state = userState.get(MEMBER_USER_ID);
+    if (!state) throw new Error("Expected member state");
+
+    state.eventPermissionsByEvent[EVENT_A_ID] = ["guests.read", "guests.write", "groups.manage"];
+    const { token: noImportToken } = issueToken(MEMBER_USER_ID);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-imports/preview`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${noImportToken}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ csvContent: "name\nSokha" }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-imports`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${noImportToken}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ csvContent: "name\nSokha" }),
+        })
+      ).status,
+    ).toBe(403);
+
+    state.eventPermissionsByEvent[EVENT_A_ID] = ["guests.import"];
+    const { token: importerToken } = issueToken(MEMBER_USER_ID);
+    const { token: adminToken } = issueToken(ADMIN_USER_ID);
+
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-imports/preview`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${importerToken}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ csvContent: "name\nSokha" }),
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-imports`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${importerToken}`,
+            "content-type": "application/json",
+            "idempotency-key": randomUUID(),
+          },
+          body: JSON.stringify({ csvContent: "name\nSokha" }),
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-imports/${jobId}/errors`, {
+          headers: { authorization: `Bearer ${importerToken}` },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-imports/preview`, {
+          headers: { authorization: `Bearer ${importerToken}` },
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guest-imports/${jobId}`, {
+          headers: { authorization: `Bearer ${adminToken}` },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_B_ID}/guest-imports`, {
+          headers: { authorization: `Bearer ${importerToken}` },
+        })
+      ).status,
+    ).toBe(403);
+  });
+
+  it("enforces reports.export and guests.read on guest CSV export routes", async () => {
+    const state = userState.get(MEMBER_USER_ID);
+    if (!state) throw new Error("Expected member state");
+    const { token: adminToken } = issueToken(ADMIN_USER_ID);
+
+    state.eventPermissionsByEvent[EVENT_A_ID] = ["guests.read"];
+    const { token: readOnlyToken } = issueToken(MEMBER_USER_ID);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guests/export`, {
+          headers: { authorization: `Bearer ${readOnlyToken}` },
+        })
+      ).status,
+    ).toBe(403);
+
+    // BR-12: reports.export without guests.read must still be denied for guest exports
+    state.eventPermissionsByEvent[EVENT_A_ID] = ["reports.export"];
+    const { token: exportWithoutReadToken } = issueToken(MEMBER_USER_ID);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guests/export`, {
+          headers: { authorization: `Bearer ${exportWithoutReadToken}` },
+        })
+      ).status,
+    ).toBe(403);
+
+    state.eventPermissionsByEvent[EVENT_A_ID] = ["reports.export", "guests.read"];
+    const { token: exportToken } = issueToken(MEMBER_USER_ID);
+    const okRes = await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guests/export`, {
+      headers: { authorization: `Bearer ${exportToken}` },
+    });
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("content-type")).toContain("text/csv");
+    expect(okRes.headers.get("content-disposition")).toBe('attachment; filename="guests.csv"');
+    expect(okRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await okRes.text()).toBe("id,name\r\n");
+
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_B_ID}/guests/export`, {
+          headers: { authorization: `Bearer ${exportToken}` },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${gatewayOrigin}/api/v1/events/${EVENT_A_ID}/guests/export`, {
+          headers: { authorization: `Bearer ${adminToken}` },
+        })
+      ).status,
+    ).toBe(403);
   });
 });

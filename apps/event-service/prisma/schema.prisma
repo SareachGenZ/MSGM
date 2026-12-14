@@ -50,9 +50,17 @@ model WeddingEvent {
   createdAt   DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime             @updatedAt @db.Timestamptz(3)
   history     EventStatusHistory[]
+  settings    EventSetting?
 
   @@index([ownerId, status])
   @@index([startsAt])
+}
+
+model EventSetting {
+  eventId           String       @id @db.Uuid
+  event             WeddingEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  allowedCurrencies String[]
+  version           Int
 }
 
 model EventStatusHistory {

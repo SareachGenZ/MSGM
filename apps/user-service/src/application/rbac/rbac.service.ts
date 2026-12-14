@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import {
   AssignmentNotFoundError,
+  AssignmentVersionConflictError,
   type CreateEventAssignmentDto,
   type CreateRoleDto,
   DelegationCeilingExceededError,
@@ -20,6 +21,18 @@ import {
 } from "../../domain/rbac/rbac.entity.js";
 import { RBAC_STORE_PORT, type RbacStorePort } from "../../domain/rbac/rbac-store.port.js";
 
+export const EVENT_STATE = Symbol("EVENT_STATE");
+interface EventState {
+  check(eventId: string, write: boolean, correlationId: string): Promise<void>;
+}
+
+function requireStaffRole(roleName: string) {
+  if (roleName === "OWNER")
+    throw new DelegationCeilingExceededError(
+      "Ownership cannot be changed through staff assignments",
+    );
+}
+
 function isSubsetOf(candidate: readonly string[], ceiling: readonly string[]): boolean {
   const allowed = new Set(ceiling);
   return candidate.every((perm) => allowed.has(perm));
@@ -33,8 +46,14 @@ function isSubsetOf(candidate: readonly string[], ceiling: readonly string[]): b
 export class RbacService {
   private readonly logger = new Logger(RbacService.name);
 
-  constructor(@Inject(RBAC_STORE_PORT) private readonly store: RbacStorePort) {}
+  constructor(
+    @Inject(RBAC_STORE_PORT) private readonly store: RbacStorePort,
+    @Inject(EVENT_STATE) private readonly eventState: EventState,
+  ) {}
 
+  readableEventIds(userId: string, after?: string) {
+    return this.store.readableEventIds(userId, after);
+  }
   async getEffectivePermissions(
     userId: string,
     eventId?: string,
@@ -227,8 +246,10 @@ export class RbacService {
   async listEventAssignments(
     actorUserId: string,
     eventId: string,
+    correlationId: string = randomUUID(),
   ): Promise<readonly EventAssignmentRecord[]> {
     await this.requireEventPermission(actorUserId, eventId, "staff.manage");
+    await this.eventState.check(eventId, false, correlationId);
     return this.store.listEventAssignments(eventId);
   }
 
@@ -244,10 +265,12 @@ export class RbacService {
     if (targetRole.scope !== "EVENT") {
       throw new DelegationCeilingExceededError("Platform roles cannot be assigned at event scope");
     }
+    requireStaffRole(targetRole.name);
     if (!isSubsetOf(targetRole.permissionCodes, actorSnapshot.eventPermissions)) {
       throw new DelegationCeilingExceededError();
     }
 
+    await this.eventState.check(eventId, true, correlationId);
     const created = await this.store.createOrReactivateEventAssignment({
       eventId,
       userId: dto.userId,
@@ -283,15 +306,26 @@ export class RbacService {
       throw new DelegationCeilingExceededError();
     }
 
+    requireStaffRole(existing.roleName);
+    if (
+      existing.userId.toLowerCase() === actorUserId.toLowerCase() &&
+      existing.rolePermissions.includes("staff.manage")
+    )
+      throw new DelegationCeilingExceededError(
+        "Cannot replace your own staff management assignment",
+      );
     const nextRole = await this.store.findRoleById(dto.roleId);
     if (!nextRole) throw new RoleNotFoundError();
     if (nextRole.scope !== "EVENT") {
       throw new DelegationCeilingExceededError("Platform roles cannot be assigned at event scope");
     }
+    requireStaffRole(nextRole.name);
     if (!isSubsetOf(nextRole.permissionCodes, actorSnapshot.eventPermissions)) {
       throw new DelegationCeilingExceededError();
     }
 
+    if (existing.version !== dto.expectedVersion) throw new AssignmentVersionConflictError();
+    await this.eventState.check(eventId, true, correlationId);
     return this.store.updateEventAssignment({
       eventId,
       assignmentId,
@@ -316,12 +350,18 @@ export class RbacService {
     if (!isSubsetOf(existing.rolePermissions, actorSnapshot.eventPermissions)) {
       throw new DelegationCeilingExceededError();
     }
-    if (existing.userId === actorUserId && existing.rolePermissions.includes("staff.manage")) {
+    requireStaffRole(existing.roleName);
+    if (
+      existing.userId.toLowerCase() === actorUserId.toLowerCase() &&
+      existing.rolePermissions.includes("staff.manage")
+    ) {
       throw new DelegationCeilingExceededError(
         "Cannot revoke your own event staff management assignment",
       );
     }
 
+    if (existing.version !== dto.expectedVersion) throw new AssignmentVersionConflictError();
+    await this.eventState.check(eventId, true, correlationId);
     return this.store.revokeEventAssignment({
       eventId,
       assignmentId,

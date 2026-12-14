@@ -131,6 +131,23 @@ class InMemoryRbacStore implements RbacStorePort {
     return null;
   }
 
+  async readableEventIds(userId: string, after?: string) {
+    return [
+      ...new Set(
+        [...this.assignments.values()]
+          .filter(
+            (a) =>
+              a.userId === userId &&
+              a.status === "ACTIVE" &&
+              a.rolePermissions.includes("events.read") &&
+              (!after || a.eventId > after),
+          )
+          .map((a) => a.eventId),
+      ),
+    ]
+      .sort()
+      .slice(0, 101);
+  }
   async getEffectivePermissions(
     userId: string,
     eventId?: string,
@@ -417,7 +434,7 @@ describe("RbacService and Delegation Ceiling HTTP (WG-S2-05)", () => {
       INTERNAL_SERVICE_TOKEN: internalToken,
     });
     const store = new InMemoryRbacStore();
-    const rbacService = new RbacService(store);
+    const rbacService = new RbacService(store, { check: async () => undefined });
     const logSpy = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
 
     const app = await NestFactory.create(
@@ -560,11 +577,44 @@ describe("RbacService and Delegation Ceiling HTTP (WG-S2-05)", () => {
       });
       expect(grantAdminRes.status).toBe(201);
 
+      const adminAssignment = ((await grantAdminRes.json()) as { data: { id: string } }).data;
+      const ownerAssignment = ((await bootOwnerRes.json()) as { data: { id: string } }).data;
       const eventAdminHeaders = {
         authorization: `Bearer ${internalToken}`,
         "x-actor-id": eventAdminId,
         "content-type": "application/json",
       };
+
+      // Staff management cannot transfer or remove ownership, including by the owner.
+      for (const [method, path, body, headers] of [
+        ["POST", "", { userId: collectorId, roleId: ownerRole.id }, ownerHeaders],
+        [
+          "PATCH",
+          "/" + ownerAssignment.id,
+          { roleId: collectorRole.id, expectedVersion: 1 },
+          ownerHeaders,
+        ],
+        ["DELETE", "/" + ownerAssignment.id, { expectedVersion: 1 }, ownerHeaders],
+        [
+          "PATCH",
+          "/" + adminAssignment.id,
+          { roleId: ownerRole.id, expectedVersion: 1 },
+          ownerHeaders,
+        ],
+        [
+          "PATCH",
+          "/" + adminAssignment.id,
+          { roleId: collectorRole.id, expectedVersion: 1 },
+          eventAdminHeaders,
+        ],
+      ] as const) {
+        const res = await fetch(baseUrl + "/events/" + eventA + "/assignments" + path, {
+          method,
+          headers,
+          body: JSON.stringify(body),
+        });
+        expect(res.status).toBe(403);
+      }
 
       // Delegated EVENT_ADMIN CAN assign COLLECTOR (strictly within EVENT_ADMIN ceiling).
       const assignCollectorRes = await fetch(`${baseUrl}/events/${eventA}/assignments`, {

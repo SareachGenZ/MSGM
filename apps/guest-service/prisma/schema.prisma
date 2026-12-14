@@ -7,3 +7,177 @@ datasource db {
   provider = "postgresql"
   url      = env("GUEST_DATABASE_URL")
 }
+
+enum ExpectedAttendanceStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  MAYBE
+}
+
+enum ActualAttendanceStatus {
+  UNKNOWN
+  ATTENDED
+  NO_SHOW
+}
+
+enum GuestImportPolicy {
+  PARTIAL_SUCCESS
+  ALL_OR_NOTHING
+}
+
+enum GuestImportStatus {
+  PENDING
+  COMPLETED
+  PARTIAL_SUCCESS
+  FAILED
+}
+
+enum GuestImportRowOutcome {
+  IMPORTED
+  FAILED
+  SKIPPED
+}
+
+model Guest {
+  id                       String                   @id @default(uuid()) @db.Uuid
+  eventId                  String                   @db.Uuid
+  name                     String
+  normalizedName           String
+  phone                    String?
+  email                    String?
+  address                  String?
+  relationship             String?
+  categoryId               String?                  @db.Uuid
+  category                 GuestCategory?           @relation(fields: [eventId, categoryId], references: [eventId, id], onDelete: Restrict)
+  companionCount           Int                      @default(0)
+  expectedAttendanceStatus ExpectedAttendanceStatus @default(PENDING)
+  actualAttendanceCount    Int?
+  actualAttendanceStatus   ActualAttendanceStatus   @default(UNKNOWN)
+  notes                    String?
+  archivedAt               DateTime?                @db.Timestamptz(3)
+  version                  Int                      @default(1)
+  createdAt                DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime                 @updatedAt @db.Timestamptz(3)
+  groupMemberships         GuestGroupMember[]
+  importRows               GuestImportRow[]
+
+  @@unique([eventId, id])
+  @@index([eventId, normalizedName])
+  @@index([eventId, categoryId])
+  @@index([eventId, phone])
+  @@index([eventId, email])
+  @@index([eventId, archivedAt, createdAt, id])
+  @@index([eventId, archivedAt, normalizedName, id])
+}
+
+model GuestCategory {
+  id             String    @id @default(uuid()) @db.Uuid
+  eventId        String    @db.Uuid
+  name           String
+  normalizedName String
+  archivedAt     DateTime? @db.Timestamptz(3)
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+  guests         Guest[]
+
+  @@unique([eventId, id])
+  @@unique([eventId, normalizedName])
+  @@index([eventId, archivedAt, createdAt, id])
+}
+
+model GuestGroup {
+  id             String             @id @default(uuid()) @db.Uuid
+  eventId        String             @db.Uuid
+  name           String
+  normalizedName String
+  description    String?
+  version        Int                @default(1)
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
+  members        GuestGroupMember[]
+
+  @@unique([eventId, id])
+  @@unique([eventId, normalizedName])
+  @@index([eventId, createdAt, id])
+}
+
+model GuestGroupMember {
+  id        String     @id @default(uuid()) @db.Uuid
+  eventId   String     @db.Uuid
+  groupId   String     @db.Uuid
+  guestId   String     @db.Uuid
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  group     GuestGroup @relation(fields: [eventId, groupId], references: [eventId, id], onDelete: Cascade)
+  guest     Guest      @relation(fields: [eventId, guestId], references: [eventId, id], onDelete: Restrict)
+
+  @@unique([eventId, groupId, guestId])
+  @@index([eventId, guestId])
+}
+
+model GuestImport {
+  id                 String            @id @default(uuid()) @db.Uuid
+  eventId            String            @db.Uuid
+  fileId             String?           @db.Uuid
+  actorId            String            @db.Uuid
+  idempotencyKey     String            @db.Uuid
+  payloadHash        String
+  originalFileName   String?
+  policy             GuestImportPolicy @default(PARTIAL_SUCCESS)
+  status             GuestImportStatus
+  totalRows          Int
+  importedCount      Int               @default(0)
+  invalidCount       Int               @default(0)
+  skippedCount       Int               @default(0)
+  duplicateHintCount Int               @default(0)
+  failureCode        String?
+  completedAt        DateTime?         @db.Timestamptz(3)
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
+  rows               GuestImportRow[]
+
+  @@unique([eventId, id])
+  @@unique([eventId, idempotencyKey])
+  @@index([eventId, createdAt, id])
+}
+
+model GuestImportRow {
+  id                  String                @id @default(uuid()) @db.Uuid
+  eventId             String                @db.Uuid
+  importId            String                @db.Uuid
+  rowNumber           Int
+  outcome             GuestImportRowOutcome
+  errorCode           String?
+  errorMessage        String?
+  fieldErrorsJson     Json?
+  guestId             String?               @db.Uuid
+  duplicateHintsCount Int                   @default(0)
+  createdAt           DateTime              @default(now()) @db.Timestamptz(3)
+  importJob           GuestImport           @relation(fields: [eventId, importId], references: [eventId, id], onDelete: Cascade)
+  guest               Guest?                @relation(fields: [eventId, guestId], references: [eventId, id], onDelete: SetNull)
+
+  @@unique([importId, rowNumber])
+  @@index([eventId, importId, outcome, rowNumber])
+}
+
+model OutboxEvent {
+  id               String    @id @default(uuid()) @db.Uuid
+  eventId          String    @unique @db.Uuid
+  aggregateId      String    @db.Uuid
+  aggregateVersion Int
+  eventType        String
+  schemaVersion    Int
+  eventIdScope     String?   @db.Uuid
+  correlationId    String
+  payloadJson      Json
+  occurredAt       DateTime  @db.Timestamptz(3)
+  publishedAt      DateTime? @db.Timestamptz(3)
+  attemptCount     Int       @default(0)
+  nextAttemptAt    DateTime  @default(now()) @db.Timestamptz(3)
+  leaseUntil       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([publishedAt, nextAttemptAt])
+  @@index([aggregateId, aggregateVersion])
+}

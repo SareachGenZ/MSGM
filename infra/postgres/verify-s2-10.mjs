@@ -1,4 +1,5 @@
 import { formatCookieJar, signInWeb } from "../smoke/web-login.mjs";
+import { startStaffStateFixture } from "./staff-state-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
@@ -209,6 +210,7 @@ async function main() {
   const signingKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
   const queueName = `wgms.audit.s210.${randomUUID().slice(0, 8)}`;
   const spawned = [];
+  const staffState = await startStaffStateFixture(eventIds, internalToken);
 
   try {
     await cleanupSyntheticFixtures(authPrisma, userPrisma, syntheticUserIds, eventIds);
@@ -279,6 +281,7 @@ async function main() {
         SERVICE_NAME: "user-service",
         LOG_LEVEL: "warn",
         USER_DATABASE_URL: userUrl,
+        EVENT_SERVICE_ORIGIN: staffState.origin,
         INTERNAL_SERVICE_TOKEN: internalToken,
         BROKER_URL: brokerUrl,
         OUTBOX_RELAY_INTERVAL_MS: "150",
@@ -827,6 +830,7 @@ async function main() {
     );
     console.log("PASS [WG-S2-10 Full Sprint 2 Identity & Negative Security Integration Suite]");
   } finally {
+    staffState.close();
     await Promise.allSettled(spawned.map((p) => stopProcess(p)));
     await cleanupSyntheticFixtures(authPrisma, userPrisma, syntheticUserIds, eventIds);
     await authPrisma.$disconnect();

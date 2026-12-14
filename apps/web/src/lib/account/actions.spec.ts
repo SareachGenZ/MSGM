@@ -1,8 +1,43 @@
+import { saveEvent } from "@/lib/events/actions";
 import { headers } from "next/headers";
 import { getVerifiedBffSession } from "@/lib/auth/bff-session";
 import { changeStatus, recover, saveProfile, setPermissions } from "./actions";
 jest.mock("next/headers", () => ({ headers: jest.fn() }));
 jest.mock("@/lib/auth/bff-session", () => ({ getVerifiedBffSession: jest.fn() }));
+
+const draft = {
+  kind: "create",
+  key: "20000000-0000-4000-8000-000000000002",
+  values: {
+    title: "Synthetic",
+    coupleNames: ["One", "Two"],
+    local: "2030-04-05T12:00",
+    timezone: "Asia/Phnom_Penh",
+    venue: "",
+    location: "",
+    description: "",
+    contact: "",
+  },
+};
+it("checks origin and creation permission before forwarding wedding data", async () => {
+  principal([]);
+  expect(await saveEvent(draft)).toHaveProperty("error");
+  principal(["events.create"]);
+  jest.mocked(headers).mockResolvedValue(new Headers({ origin: "https://other.test" }));
+  expect(await saveEvent(draft)).toHaveProperty("error");
+  expect(request).not.toHaveBeenCalled();
+});
+it("preserves the creation key and sends a UTC instant with an explicit zone", async () => {
+  principal(["events.create"]);
+  request.mockResolvedValue(Response.json({ data: { eventId: actor } }));
+  expect(await saveEvent(draft)).toEqual({ id: actor });
+  const init = request.mock.calls[0]?.[1];
+  expect(new Headers(init?.headers).get("idempotency-key")).toBe(draft.key);
+  expect(JSON.parse(String(init?.body))).toMatchObject({
+    startsAt: "2030-04-05T05:00:00.000Z",
+    timezone: "Asia/Phnom_Penh",
+  });
+});
 
 const session = jest.mocked(getVerifiedBffSession);
 const actor = "10000000-0000-4000-8000-000000000001";
@@ -17,6 +52,7 @@ function principal(permissions: string[]) {
   session.mockResolvedValue({
     status: "authenticated",
     accessToken: "server-only-access",
+    cachePartition: "synthetic-partition",
     bffSessionId: "synthetic",
     user: {
       id: actor,

@@ -58,6 +58,17 @@ export class UserOwnerClient implements OwnerAuthority {
     }
   }
 
+  async readableEvents(userId: string, correlationId: string, after?: string) {
+    return this.call(
+      "/internal/users/" + userId + "/readable-events" + (after ? "?after=" + after : ""),
+      correlationId,
+      z.object({
+        userId: z.literal(userId),
+        ids: z.array(z.uuid()).max(100),
+        hasMore: z.boolean(),
+      }),
+    );
+  }
   async authorize(ownerId: string, correlationId: string) {
     const snapshot = await this.call(
       "/internal/users/" + ownerId + "/permissions",

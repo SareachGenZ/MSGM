@@ -70,6 +70,8 @@
 
 .account-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 1.25rem;
   width: 100%;
 }
@@ -170,6 +172,10 @@ main:has(.account-form) > div > h1 {
   width: min(100%, 30rem);
   font-size: 0.875rem;
   font-weight: 600;
+}
+.account-page .account-form label {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
 }
 .account-form input:not([type="checkbox"], [type="hidden"]),
 .account-form select {

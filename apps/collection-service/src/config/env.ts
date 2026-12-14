@@ -7,6 +7,7 @@ const serviceEnvSchema = z.object({
   SERVICE_NAME: z.string().min(1).default("collection-service"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug"]).default("info"),
   DATABASE_URL: z.string().url().optional(),
+  INTERNAL_SERVICE_TOKEN: z.string().optional(),
 });
 
 export type ServiceEnv = z.infer<typeof serviceEnvSchema>;
@@ -26,6 +27,7 @@ export function parseServiceEnv(
     SERVICE_NAME: rawEnv.SERVICE_NAME,
     LOG_LEVEL: rawEnv.LOG_LEVEL,
     DATABASE_URL: rawEnv.DATABASE_URL ?? rawEnv.COLLECTION_DATABASE_URL,
+    INTERNAL_SERVICE_TOKEN: rawEnv.INTERNAL_SERVICE_TOKEN,
   });
   if (!parsed.success) {
     throw new Error("Invalid environment configuration for collection-service");

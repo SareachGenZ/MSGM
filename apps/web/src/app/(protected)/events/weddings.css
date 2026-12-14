@@ -1,0 +1,298 @@
+.weddings {
+  --wine: #802842;
+  --ink: color-mix(in srgb, var(--foreground) 65%, #cb5771);
+  --rule: var(--border-subtle);
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.weddings h1 {
+  font-size: clamp(1.65rem, 4vw, 2.15rem);
+  font-weight: 720;
+  letter-spacing: -0.04em;
+  line-height: 1.18;
+}
+.weddings h2,
+.weddings legend {
+  font-size: 1.13rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.weddings p,
+.weddings small,
+.weddings dt {
+  color: var(--text-muted);
+}
+.weddings p {
+  margin-top: 0.5rem;
+  font-size: 0.94rem;
+}
+.weddings a,
+.weddings button {
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.weddings a {
+  color: var(--ink);
+}
+.weddings a:hover {
+  text-decoration: underline;
+}
+.wedding-heading,
+.wedding-actions,
+.wedding-footer,
+.wedding-filters {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.wedding-heading {
+  justify-content: space-between;
+}
+.wedding-heading > div {
+  min-width: 0;
+}
+.wedding-heading h1 {
+  margin-top: 0.3rem;
+}
+.wedding-panel {
+  border-radius: 1.1rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  box-shadow: 0 3px 14px rgb(54 32 61 / 0.035);
+  overflow: hidden;
+}
+.wedding-section,
+.wedding-editor fieldset,
+.wedding-empty {
+  padding: clamp(1.1rem, 3vw, 2rem);
+}
+.wedding-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding-block: 4rem;
+  background: radial-gradient(
+    ellipse at top,
+    color-mix(in srgb, #cc9952 10%, transparent),
+    transparent 70%
+  );
+}
+.wedding-empty svg {
+  color: var(--ink);
+  margin-bottom: 1.35rem;
+}
+.weddings .wedding-primary,
+.weddings .wedding-secondary,
+.wedding-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: 0.7rem;
+  padding: 0.6rem 1rem;
+  gap: 0.5rem;
+}
+.weddings .wedding-primary {
+  background: var(--wine);
+  color: white;
+}
+.weddings .wedding-primary:hover {
+  background: #671d36;
+  text-decoration: none;
+}
+.weddings .wedding-secondary {
+  border: 1px solid var(--rule);
+  background: var(--surface-muted);
+}
+.weddings .wedding-danger,
+.weddings [role="alert"] {
+  color: var(--ink);
+}
+.weddings [role="alert"] {
+  padding: 1rem;
+  background: var(--surface-muted);
+}
+.weddings button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.wedding-actions {
+  margin-top: 1rem;
+}
+.wedding-filters,
+.wedding-footer {
+  padding: 1.15rem 1.4rem;
+}
+.wedding-filters {
+  border-bottom: 1px solid var(--rule);
+  gap: 0.65rem;
+}
+.wedding-footer {
+  border-top: 1px solid var(--rule);
+  justify-content: flex-end;
+}
+.weddings label {
+  display: grid;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.weddings input,
+.weddings select,
+.weddings textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--foreground) 24%, var(--surface));
+  border-radius: 0.65rem;
+  font-weight: 400;
+  font-size: 1rem;
+  background: var(--surface);
+}
+.weddings :is(a, button, input, select, textarea):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.wedding-filters input {
+  flex: 1 1 16rem;
+}
+.wedding-filters select {
+  width: auto;
+  flex: 0 1 12rem;
+}
+.weddings table {
+  width: 100%;
+  text-align: left;
+  font-size: 0.92rem;
+  table-layout: fixed;
+}
+.weddings th,
+.weddings td {
+  padding: 1.15rem;
+}
+.weddings th,
+.weddings dt {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.weddings th {
+  background: var(--surface-muted);
+  padding-block: 0.75rem;
+}
+.weddings th:first-child {
+  width: 32%;
+}
+.weddings th:last-child {
+  width: 9rem;
+}
+.weddings tr + tr {
+  border-top: 1px solid var(--rule);
+}
+.weddings tbody tr:hover {
+  background: color-mix(in srgb, var(--wine) 4%, transparent);
+}
+.weddings small {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  margin-top: 0.2rem;
+}
+.wedding-status {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 650;
+  border-radius: 2rem;
+  padding: 0.32rem 0.72rem;
+  background: var(--surface-muted);
+}
+.wedding-status[data-status="ACTIVE"],
+.wedding-status[data-status="COMPLETED"] {
+  color: #14604c;
+  background: #dff6eb;
+}
+.wedding-status[data-status="UPCOMING"] {
+  color: #784414;
+  background: #fff0d7;
+}
+.wedding-status[data-status="CANCELLED"] {
+  color: #822741;
+  background: #fbe2e9;
+}
+.wedding-editor fieldset,
+.weddings dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  min-width: 0;
+}
+.wedding-editor legend {
+  float: left;
+  grid-column: 1/-1;
+}
+.wedding-editor legend small {
+  display: inline;
+  margin-left: 0.5rem;
+}
+.wedding-editor fieldset + fieldset {
+  border-top: 1px solid var(--rule);
+}
+.wedding-editor .wide {
+  grid-column: 1/-1;
+}
+.weddings dl {
+  margin-top: 1.5rem;
+}
+.weddings dd {
+  white-space: pre-line;
+  margin-top: 0.2rem;
+}
+@media (max-width: 54rem) {
+  .weddings table,
+  .weddings tbody {
+    display: block;
+  }
+  .weddings thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .weddings tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.8rem;
+    padding: 1.2rem;
+  }
+  .weddings td {
+    padding: 0;
+  }
+  .weddings td:last-child {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .weddings td:nth-child(2),
+  .weddings td:nth-child(3) {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 38rem) {
+  .wedding-editor fieldset,
+  .weddings dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wedding-filters select {
+    flex: 1 1 8rem;
+  }
+  .wedding-filters input {
+    flex-basis: 100%;
+  }
+}

@@ -212,14 +212,18 @@ export class MeController {
   @Get("permissions")
   @Header("cache-control", "no-store")
   async getMyPermissions(
+    @Query("eventId") eventId?: string,
     @Headers("authorization") authorizationHeader?: string,
     @Headers("x-actor-id") actorIdHeader?: string,
     @Headers("x-correlation-id") correlationHeader?: string,
   ) {
     const correlationId = resolveCorrelationId(correlationHeader);
     const actor = requireActorContext(this.env, authorizationHeader, actorIdHeader, correlationId);
+    if (eventId !== undefined && !UUID_REGEX.test(eventId)) {
+      throw buildErrorException(400, "VALIDATION_ERROR", "Invalid event ID", correlationId);
+    }
 
-    const snapshot = await this.rbac.getEffectivePermissions(actor.userId);
+    const snapshot = await this.rbac.getEffectivePermissions(actor.userId, eventId);
     if (!snapshot || !snapshot.isActive) {
       throw buildErrorException(
         401,
@@ -234,6 +238,13 @@ export class MeController {
         userId: snapshot.userId,
         authzVersion: snapshot.authzVersion,
         platformPermissions: snapshot.platformPermissions,
+        ...(eventId !== undefined
+          ? {
+              eventId: eventId.toLowerCase(),
+              eventPermissions: snapshot.eventPermissions,
+              hasEventAccess: snapshot.hasEventAccess,
+            }
+          : {}),
       },
       correlationId,
     };

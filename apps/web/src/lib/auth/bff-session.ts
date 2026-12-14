@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getToken } from "next-auth/jwt";
@@ -21,11 +22,19 @@ export interface SafeShellUser {
   readonly emailNormalized: string;
 }
 
+// Opaque cache partition only. The cookie, tokens and session ID stay on the server.
+export function sessionPartition(sessionId: string, userId: string, version: number) {
+  return createHash("sha256")
+    .update(JSON.stringify([sessionId, userId, version]))
+    .digest("hex");
+}
+
 export type VerifiedBffSessionResult =
   | {
       readonly status: "authenticated";
       readonly user: SafeShellUser;
       readonly platformPermissions: readonly string[];
+      readonly cachePartition: string;
       readonly bffSessionId: string;
       readonly accessToken: string;
     }
@@ -155,6 +164,7 @@ export async function getVerifiedBffSession(options?: {
         theme: profile.preferences?.theme ?? "system",
       },
       platformPermissions,
+      cachePartition: sessionPartition(bffSessionId, profile.id, profile.authzVersion),
       bffSessionId,
       accessToken: current.accessToken,
     };
@@ -178,6 +188,7 @@ export async function getVerifiedBffSession(options?: {
             theme: profile.preferences?.theme ?? "system",
           },
           platformPermissions,
+          cachePartition: sessionPartition(bffSessionId, profile.id, profile.authzVersion),
           bffSessionId,
           accessToken: refreshed.accessToken,
         };
@@ -236,5 +247,6 @@ export async function requireProtectedSession(callbackPath?: string) {
   return {
     user: session.user,
     platformPermissions: session.platformPermissions,
+    cachePartition: session.cachePartition,
   };
 }

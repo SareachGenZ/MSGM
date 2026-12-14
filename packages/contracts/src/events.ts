@@ -36,6 +36,9 @@ export const DOMAIN_EVENT_TYPES = {
   GUEST_CREATED: "guest.created",
   GUEST_UPDATED: "guest.updated",
   GUEST_ARCHIVED: "guest.archived",
+  GUEST_IMPORT_COMPLETED: "guest.import_completed",
+  GUEST_IMPORT_FAILED: "guest.import_failed",
+  GUEST_EXPORTED: "guest.exported",
   INVITATION_SENT: "invitation.sent",
   RSVP_SUBMITTED: "rsvp.submitted",
   GIFT_SUBMITTED: "gift.submitted",
@@ -65,6 +68,7 @@ export interface DomainEventEnvelope<TPayload = Record<string, unknown>> {
 }
 
 export interface GiftProjectionEventPayload {
+  readonly attachmentCount?: number;
   readonly giftId: string;
   readonly eventIdScope: string;
   readonly version: number;

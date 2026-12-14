@@ -56,6 +56,7 @@ export interface EffectivePermissionsSnapshot {
   readonly isActive: boolean;
   readonly authzVersion: number;
   readonly platformPermissions: readonly string[];
+  readonly eventRoles?: readonly string[];
   readonly eventPermissions: readonly string[];
   readonly hasEventAccess: boolean;
 }
@@ -191,6 +192,12 @@ export class DelegationCeilingExceededError extends Error {
   ) {
     super(message);
     this.name = "DelegationCeilingExceededError";
+  }
+}
+
+export class EventReadOnlyError extends Error {
+  constructor() {
+    super("Event is read-only");
   }
 }
 

@@ -1,0 +1,113 @@
+.gift-view,
+.gift-grid > * {
+  min-width: 0;
+}
+.gift-grid,
+.gift-kind,
+.gift-search,
+.gift-row {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+.gift-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.4rem;
+}
+.gift-grid dt {
+  font-size: 0.875rem;
+  margin-bottom: 0.3rem;
+}
+.gift-search {
+  grid-template-columns: minmax(0, 1fr) auto;
+  flex: 1;
+  align-items: center;
+  gap: 0.6rem;
+}
+.gift-kind {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.gift-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  padding: 1rem 1.4rem;
+  align-items: center;
+  border-bottom: 1px solid var(--rule);
+}
+.gift-row:last-child {
+  border-bottom: none;
+}
+.gift-row .wedding-status {
+  justify-self: start;
+}
+.gift-head,
+.gift-view a.gift-row:hover {
+  background: var(--surface-muted);
+  text-decoration: none;
+}
+.gift-head {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.gift-guests {
+  max-height: 12rem;
+  overflow: auto;
+  margin-top: 0.5rem;
+}
+.gift-guests button {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 0.75rem 0.5rem;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--rule);
+  min-height: 44px;
+  text-align: left;
+}
+.gift-guests button:hover {
+  background: var(--surface-muted);
+}
+.gift-submit {
+  display: grid;
+  justify-items: end;
+  gap: 0.6rem;
+  padding: 1rem clamp(1.1rem, 3vw, 2rem);
+  border-top: 1px solid var(--rule);
+  background: var(--surface);
+}
+.gift-view .wedding-panel:has(.gift-submit) {
+  overflow: visible;
+}
+.gift-submit button {
+  min-width: 12rem;
+}
+@media (max-width: 760px) {
+  .gift-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gift-search {
+    flex-basis: 100%;
+    width: 100%;
+  }
+  .gift-head {
+    display: none;
+  }
+  .gift-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.55rem;
+    padding: 1rem;
+  }
+  .gift-row > div,
+  .gift-row > span:nth-child(2) {
+    grid-column: 1/-1;
+  }
+  .gift-submit {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    border-radius: 0 0 1rem 1rem;
+  }
+  .gift-submit button {
+    width: 100%;
+  }
+}

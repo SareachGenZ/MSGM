@@ -7,3 +7,42 @@ datasource db {
   provider = "postgresql"
   url      = env("COLLECTION_DATABASE_URL")
 }
+
+enum CollectionSessionStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+enum CollectorStatus {
+  ACTIVE
+  REVOKED
+}
+
+model CollectionSession {
+  id          String                  @id @default(uuid()) @db.Uuid
+  eventId     String                  @db.Uuid
+  name        String
+  status      CollectionSessionStatus @default(DRAFT)
+  version     Int                     @default(1)
+  createdAt   DateTime                @default(now()) @db.Timestamptz(3)
+  openedAt    DateTime?               @db.Timestamptz(3)
+  closedAt    DateTime?               @db.Timestamptz(3)
+  assignments CollectorAssignment[]
+
+  @@unique([eventId, id])
+  @@index([eventId, status])
+}
+
+model CollectorAssignment {
+  id        String            @id @default(uuid()) @db.Uuid
+  eventId   String            @db.Uuid
+  sessionId String            @db.Uuid
+  userId    String            @db.Uuid
+  status    CollectorStatus
+  createdAt DateTime          @default(now()) @db.Timestamptz(3)
+  session   CollectionSession @relation(fields: [eventId, sessionId], references: [eventId, id], onUpdate: Restrict, onDelete: Restrict)
+
+  @@unique([sessionId, userId])
+  @@index([eventId, userId, status])
+}

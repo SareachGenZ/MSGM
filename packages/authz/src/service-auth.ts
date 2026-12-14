@@ -20,6 +20,7 @@ const effectivePermissionsSchema = z.object({
     authzVersion: z.number().int().positive(),
     platformPermissions: z.array(z.string()),
     eventPermissions: z.array(z.string()),
+    eventRoles: z.array(z.string()).optional(),
     hasEventAccess: z.boolean(),
   }),
 });

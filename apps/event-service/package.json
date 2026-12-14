@@ -15,6 +15,7 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
+    "@wgms/authz": "workspace:*",
     "@prisma/client": "6.19.3",
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",

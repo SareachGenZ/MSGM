@@ -28,3 +28,132 @@ model OutboxEvent {
   @@index([publishedAt, nextAttemptAt])
   @@index([eventIdScope, occurredAt])
 }
+
+enum GiftType {
+  CASH
+  PHYSICAL
+  OTHER
+}
+
+enum GiftStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  REQUIRES_CORRECTION
+}
+
+enum GiftReview {
+  VERIFY
+  REJECT
+  REQUEST_CORRECTION
+}
+
+enum GiftCurrency {
+  KHR
+  USD
+}
+
+model GiftCategory {
+  id        String         @id @default(uuid()) @db.Uuid
+  eventId   String         @db.Uuid
+  type      GiftType
+  name      String
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  gifts     Gift[]
+  revisions GiftRevision[]
+
+  @@unique([eventId, type, name])
+  @@unique([eventId, type, id])
+}
+
+model Gift {
+  id                  String              @id @default(uuid()) @db.Uuid
+  eventId             String              @db.Uuid
+  guestId             String              @db.Uuid
+  reference           String
+  type                GiftType
+  categoryId          String?             @db.Uuid
+  collectorId         String              @db.Uuid
+  sessionId           String              @db.Uuid
+  collectedAt         DateTime            @db.Timestamptz(3)
+  createdAt           DateTime            @default(now()) @db.Timestamptz(3)
+  status              GiftStatus          @default(PENDING)
+  version             Int                 @default(1)
+  effectiveRevisionId String?             @db.Uuid
+  category            GiftCategory?       @relation(fields: [eventId, type, categoryId], references: [eventId, type, id], onUpdate: Restrict, onDelete: Restrict)
+  revisions           GiftRevision[]      @relation("History")
+  effectiveRevision   GiftRevision?       @relation("Effective", fields: [eventId, id, effectiveRevisionId], references: [eventId, giftId, id], onUpdate: Restrict, onDelete: Restrict)
+  requests            IdempotencyRecord[]
+  attachments         GiftAttachment[]
+
+  @@unique([eventId, reference])
+  @@unique([eventId, id])
+  @@unique([eventId, id, type])
+  @@index([eventId, status, collectedAt])
+  @@index([eventId, guestId])
+}
+
+model GiftAttachment {
+  id        String   @id @default(uuid()) @db.Uuid
+  eventId   String   @db.Uuid
+  giftId    String   @db.Uuid
+  type      GiftType @default(PHYSICAL)
+  fileId    String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  gift      Gift     @relation(fields: [eventId, giftId, type], references: [eventId, id, type], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([giftId, fileId])
+}
+
+model GiftRevision {
+  id               String         @id @default(uuid()) @db.Uuid
+  eventId          String         @db.Uuid
+  giftId           String         @db.Uuid
+  revisionNo       Int
+  type             GiftType
+  categoryId       String?        @db.Uuid
+  description      String?
+  amount           Decimal?       @db.Decimal
+  currency         GiftCurrency?
+  estimateAmount   Decimal?       @db.Decimal
+  estimateCurrency GiftCurrency?
+  notes            String?
+  authorId         String         @db.Uuid
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  category         GiftCategory?  @relation(fields: [eventId, type, categoryId], references: [eventId, type, id], onUpdate: Restrict, onDelete: Restrict)
+  gift             Gift           @relation("History", fields: [eventId, giftId, type], references: [eventId, id, type], onUpdate: Restrict, onDelete: Restrict)
+  effectiveFor     Gift[]         @relation("Effective")
+  decisions        GiftDecision[]
+
+  @@unique([giftId, revisionNo])
+  @@unique([eventId, giftId, id])
+}
+
+model GiftDecision {
+  id         String       @id @default(uuid()) @db.Uuid
+  eventId    String       @db.Uuid
+  giftId     String       @db.Uuid
+  revisionId String       @db.Uuid
+  reviewerId String       @db.Uuid
+  decision   GiftReview
+  reason     String?
+  decidedAt  DateTime     @default(now()) @db.Timestamptz(3)
+  revision   GiftRevision @relation(fields: [eventId, giftId, revisionId], references: [eventId, giftId, id], onUpdate: Restrict, onDelete: Restrict)
+
+  @@index([giftId, decidedAt])
+}
+
+model IdempotencyRecord {
+  id          String    @id @default(uuid()) @db.Uuid
+  eventId     String    @db.Uuid
+  operation   String
+  key         String    @db.Uuid
+  actorId     String    @db.Uuid
+  payloadHash String
+  resultRef   String    @db.Uuid
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime? @db.Timestamptz(3)
+  gift        Gift      @relation(fields: [eventId, resultRef], references: [eventId, id], onUpdate: Restrict, onDelete: Restrict)
+
+  @@unique([eventId, operation, key])
+}

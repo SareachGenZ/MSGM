@@ -198,6 +198,16 @@ After confirmation, Event atomically stores the assignment receipt, clears the s
 | GiftAttachment | eventId, giftId, fileId | UQ gift/file |
 | IdempotencyRecord | eventId, operation, key, actorId, payloadHash, resultRef, expiresAt | UQ event/operation/key; transaction with mutation |
 
+#### Gift storage implemented in WG-S5-01
+
+The [Gift migration](../apps/gift-service/prisma/migrations/20261214080000_gift_core/migration.sql) reuses the existing outbox. Event, guest, session and user IDs are external references. Local composite keys bind categories to event and gift type, revisions to their gift, and decisions and effective pointers to the same history. The application role can insert and read revisions, decisions and submission keys without update or delete privileges.
+
+At commit a new gift must be pending at version 1 with its collector's matching first revision. A verified pointer requires a verification decision by someone other than the collector and revision author. The database stores exact PostgreSQL NUMERIC values without a fixed scale so D08 checks see excess precision before rounding. Request string validation belongs to WG-S5-02.
+
+For submission, allocate the gift UUID before reserving the event/operation/key tuple. The deferred result reference must resolve to that event's gift by commit. WG-S5-03 owns the transaction, authorization checks, canonical payload comparison and outbox write. The schema alone does not implement retries or reviewer permissions.
+
+Use `giftRequestForCurrencies(allowedCurrencies)` from `@wgms/validation` with current Event settings before hashing or writing a gift. Cash and optional estimates accept positive decimal strings only. KHR accepts whole units up to 400000000. USD accepts up to two decimal places through 100000.00 and returns two decimal places. Reject surrounding whitespace, signs, leading zeroes on multi-digit integers, exponent notation and excess precision. An unknown estimate stays absent or null.
+
 ### 5.7 Collection and Verification database
 
 | Model | Fields (in addition to common fields) | Constraints / indexes |
@@ -351,7 +361,41 @@ In the following catalogue `E` means `/api/v1/events/{eventId}` and `P` means `/
 | Settings | P/admin/settings | GET, PATCH | settings.platform.manage |
 | Operations | /health/live, /health/ready, /metrics | GET on each service | private monitoring identity |
 
-### 6.2 Cash gift contract
+#### WG-S3-03 event details and settings (review)
+
+The Gateway and Event service independently enforce the catalogue permissions for each request. Both resources use `{data, correlationId}`, private no-store responses and the current wedding version. No query parameters are accepted.
+
+- `GET /api/v1/events/{eventId}` returns wedding metadata, status and version. `PATCH` requires `expectedVersion` and at least one change. Supported fields are nonblank `title`, nonempty `coupleNames` with nonblank entries, ISO `startsAt` with Z or offset, IANA `timezone` (default `Asia/Phnom_Penh`), and nullable `venue`, `location`, `contact`, `description`. Changing timezone alone preserves the UTC instant. Owner, status and file references cannot be assigned through this endpoint.
+- `GET /api/v1/events/{eventId}/settings` returns eventId, version, allowedCurrencies and read-only D08 precisionPolicy. `PATCH` accepts e.g. `{"expectedVersion":2,"allowedCurrencies":["KHR"]}`. Currency selection is a unique nonempty subset of KHR and USD, defaulting to both. The first edit creates the local settings row. Its version records the last settings change. Precision is fixed by D08 and no arbitrary config JSON is accepted.
+- Successful patches return the updated resource and increment the wedding version. A stale version or archived/cancelled wedding returns 409. Invalid updates return 422. Each update writes `event.metadata_updated` or `event.settings_updated` to the transactional outbox with actor ID and field names only. A User service outage fails closed with 503.
+
+#### WG-S3-04 staff assignments (review)
+
+User owns `GET/POST /api/v1/events/{eventId}/assignments` and `PATCH/DELETE /api/v1/events/{eventId}/assignments/{assignmentId}`. All require current `staff.manage` in the route event. POST accepts `userId` and `roleId`. PATCH accepts `roleId` and `expectedVersion`. DELETE accepts `expectedVersion` and optional `reason`. User checks both existing and proposed role permissions against the actor's event permissions. Staff operations cannot grant, replace or revoke OWNER, assign platform roles or replace/revoke the actor's own management assignment. Bootstrap remains internal.
+
+After checking permissions, User calls Event's private `GET /internal/events/{eventId}/staff-state` using `EVENT_SERVICE_ORIGIN` and the internal credential. The response contains only the event ID and status. Pending or missing events return 404, as do assignment IDs outside the route event. Archived and cancelled events allow reads and reject mutations with 409. Unavailable or invalid state fails closed with 503. This is an admission check across services. It cannot serialize an in-flight grant against a subsequent archive. Deploy Event before enabling the User client.
+
+User serializes grant retries by event. Duplicate active grants and stale versions return 409. Successful changes update the assignment, authorization version and scoped outbox in one User transaction.
+
+#### WG-S3-05 wedding workspace (review)
+
+The private directory at `/events` supports title search, status filtering and forward pagination. `/events/new` and `/events/{id}?edit=1` collect wall time and an IANA time zone. The BFF converts the pair to UTC and rejects skipped or ambiguous local times. The selector offers the first page and links to the full directory. Server actions verify the request origin and current session for mutations. Access tokens stay server-side.
+
+- `GET /api/v1/events` accepts optional `q`, `status` and `after`. The authenticated actor's active assignments with `events.read` define list access. No additional platform grant is seeded. User supplies up to 100 distinct authorized IDs per internal request to `GET /internal/users/{userId}/readable-events`. Event returns up to 25 summaries with `meta.nextCursor`. The cursor uses the shared immutable event UUID because User has no wedding creation timestamp. Filtering may produce an empty page with a continuation. Pending grants have no wedding row and stay hidden.
+- `POST /api/v1/events` requires `events.create` and `Idempotency-Key`. The existing owner provisioning flow accepts title, coupleNames, startsAt, optional timezone, venue, location, contact and description. A confirmed creation returns 201 with `data.eventId`. Changing a submitted draft while reusing its key returns 409.
+- `GET /api/v1/events/{id}` includes `meta.canEdit`, `meta.canTransition` and `meta.archiveReady` for presentation. `POST /api/v1/events/{id}/transitions` accepts `expectedVersion`, `toStatus` and optional `reason`. User supplies active system roles. Event rechecks transition permission and role, ownership and version. Cancellation and reopening require a reason. D07 closure confirmation is unavailable, so the UI disables archiving and the API rejects archive requests with 409. Archived and cancelled metadata stays read-only.
+
+### 6.2 Cash and physical gift submission
+
+The protected Gifts tab links to `/events/{eventId}/gifts`, `/new` and `/{giftId}` under that directory. The web BFF limits requests to list, UUID detail, options and same-origin submission. Reads use the current session partition and event-scoped query client. The guest picker uses the existing guest search and cursor contract. Guest identity on the detail screen comes from the authorized guest endpoint.
+
+Gateway and Gift both require `gifts.read` for GET on the gift collection or a gift UUID. The collection supports reference search (`q`), an event-scoped cursor and a page limit (default 25, maximum 100). Responses include exact decimal strings and use the effective revision for verified gifts and the original submission for other statuses. The details view is not a correction history. GET `/gifts/options` under an event requires `gifts.submit` and returns the event's active flag, currencies, categories and assigned open sessions. Collection provides these sessions through private GET `/internal/events/{eventId}/sessions/assigned/{actorId}`. Gift repeats all admission checks on submission.
+
+The form creates a timestamp and retry key on submission. It locks the draft while saving or after an uncertain outcome. Only a matching 201 receipt confirms success. Retry uses the same key and payload. Drafts and keys live in memory for the mounted form only. After navigating away or reloading, check the list before re-entering an unconfirmed gift.
+
+WG-S5-05 exposes `POST /api/v1/events/{eventId}/gifts` through Gateway. Configure `GIFT_SERVICE_ORIGIN` for the private Gift service and `AUTH_SERVICE_ORIGIN` for live session verification. Gateway requires `gifts.submit` for the route event and derives the actor from the authenticated session. Gift accepts the internal credential and checks current admission as described in §8.1. No query parameters are accepted.
+
+Success returns HTTP 201 with a private, non-cacheable `GiftSummaryDto` in `data` and the correlation ID. An identical authorized retry returns the original pending receipt. A missing or malformed key returns 400, unauthenticated requests 401, denied admission 403, changed submissions under the same key 409 (`IDEMPOTENCY_CONFLICT`), and invalid input 422. Optional categories must belong to the same wedding and match the gift type. Dependency failures return 503. Retry an uncertain result with the original key and unchanged payload.
 
 `POST E/gifts`, header `Idempotency-Key: <client-generated-uuid>`.
 
@@ -459,6 +503,14 @@ sequenceDiagram
 
 ### 8.1 Transaction algorithm
 
+WG-S5-03 implements [GiftSubmission.submit](../apps/gift-service/src/submission.ts) as an internal command. WG-S5-04 connects [submissionAccess](../apps/gift-service/src/submission-access.ts) before every attempt, including acknowledgement replay. WG-S5-05 exposes this command through the [Gift controller](../apps/gift-service/src/gift.controller.ts) and Gateway. Nonempty attachment lists are rejected until attachment handling is available.
+
+Gift checks the active account and current event permission `gifts.submit` with User. It then calls three private bearer-authenticated GET routes under `/internal/events/{eventId}` using the respective service origins. Event returns the ID, lifecycle status and currencies at `/gift-state`. Guest provides the existing `/guests/{guestId}` reference. Collection returns matched event, session and actor IDs with `admitted: true` at `/sessions/{sessionId}/collectors/{actorId}` only for an OPEN session already started and an ACTIVE assignment. Collection checks both in one database statement. Unmatched grants return 404. No Gateway route exposes these checks.
+
+Gift requires an ACTIVE wedding, unarchived guest and exact identity matches. Denials stop the command before its transaction. Missing configuration, timeouts and malformed responses fail closed. Set `COLLECTION_SERVICE_ORIGIN` alongside the User, Guest and Event origins and the internal service token. Apply the Collection migration before enabling admission. The basic check does not drain in-flight operations or implement the session management workflow (D07, WG-S6-01).
+
+The command reserves a UUID key scoped to the event and `gift.submit` operation. It hashes an ordered set of validated fields using SHA-256, including canonical decimal strings, UTC timestamps, normalized IDs and notes. PostgreSQL resolves concurrent reservations with a unique index and conflict skip. A fresh read at READ COMMITTED retrieves the winner. Same actor and hash return the original pending acknowledgement, including the server-issued `G-<gift UUID>` reference. A different actor or valid changed payload produces a conflict. There is no automatic expiry or key recycling. Write conflicts retry at most twice with fresh access checks.
+
 Validate current scope and state, canonicalize validated payload and hash it. Begin transaction; reserve unique idempotency key or load existing record. Same actor/scope/payload returns original committed result after current authorization; mismatched payload or actor fails. Insert gift, revision, audit-safe domain event and idempotency result together. On uniqueness race, retry reading committed record. On failure roll back all writes. Persist keys for approved retry window; never silently reuse expired keys within operational reconciliation window. Review uses conditional version update, immutable decision insert, pointer update and outbox in one transaction. Handle serialization/deadlock retries with bounded backoff. Do not hold DB transactions open across network calls.
 
 Cross-service event closure, assignment revocation and guest archival races need explicit semantics: current authorization and lifecycle checks are admission decisions, not distributed atomic transactions. **D07 (approved 2026-12-10):** Retain active authorized collection session and assignment for S5 submission; closing protocol blocks new admissions, drains accepted operations and reconciles before final archive with an authoritative per-event write gate in Gift; default event timezone is `Asia/Phnom_Penh` and event owner or delegated event admin may reopen/cancel with audit reason. **D08 (approved 2026-12-10):** Keep Gift-owned atomic writes, exact decimal strings, one effective approved revision, transactional outbox, and prior approved value intact until replacement commits; **KHR uses 0 decimals (max `400,000,000 KHR`), USD uses 2 decimals (max `100,000.00 USD`), and self-review is denied (no exception)**. Design and test exact race handling before production; do not claim cross-database atomicity.
@@ -494,6 +546,10 @@ For retryable failures use bounded exponential backoff with jitter; permanent fa
 ## 10. Frontend architecture and UI/UX
 
 Next.js App Router is proposed; server components for layout and initial safe data, client components for interactive forms/table filters. BFF routes are server-only and allowlisted, not unrestricted proxy. TanStack Query keys include event scope and identity; clear cache on logout, role changes and event switch. No optimistic verified totals or successful gift acknowledgement before commit. Zod forms mirror API constraints but server validation authoritative. Store draft input only in memory by default; no sensitive persistent browser storage. Use skeletons, empty/error/denied states, retry and accessible announcements. Mobile collection uses large tap targets, sticky submit action and minimal fields.
+
+Wedding details and selector options use a route-local, in-memory TanStack Query client. Keys include an opaque partition derived from the session, actor and authorization version, the selected event UUID (or null), resource and filters. The directory remains server-rendered with uncached reads. The BFF accepts GET requests for `/api/bff/events/options` and `/api/bff/events/{uuid}`, checks the current session and partition, and forwards cancellation to the gateway. The partition grants no permissions. The gateway and services still authorize reads.
+
+Switching weddings or signing out cancels pending queries and clears the client. A new route or partition gets a fresh client. Session loss or partition mismatch (401 or 409) hides private content and prompts a reload. Details must match the requested UUID before rendering. Restoring a page from the browser back/forward cache triggers a reload.
 
 ### 10.1 Navigation and routes
 

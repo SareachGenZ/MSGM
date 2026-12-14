@@ -7,7 +7,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages ./packages
 COPY apps/web ./apps/web
 RUN pnpm install --frozen-lockfile --filter @wgms/web...
-RUN pnpm --filter @wgms/web build
+RUN pnpm --filter @wgms/web... run build
 
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app

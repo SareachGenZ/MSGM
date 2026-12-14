@@ -1,4 +1,4 @@
-import { CURRENCY_POLICY, type CurrencyCode } from "@wgms/contracts";
+import { CURRENCY_CODES, CURRENCY_POLICY, type CurrencyCode } from "@wgms/contracts";
 
 const DECIMAL_PATTERN = /^(0|[1-9]\d*)(?:\.(\d+))?$/;
 
@@ -7,8 +7,8 @@ const DECIMAL_PATTERN = /^(0|[1-9]\d*)(?:\.(\d+))?$/;
  * Returns null if the string is malformed or exceeds allowed decimal places.
  */
 export function parseMinorUnits(value: string, scale: number): bigint | null {
-  const trimmed = value.trim();
-  const match = DECIMAL_PATTERN.exec(trimmed);
+  if (typeof value !== "string" || !Number.isSafeInteger(scale) || scale < 0) return null;
+  const match = DECIMAL_PATTERN.exec(value);
   if (!match) return null;
   const whole = match[1] ?? "0";
   const frac = match[2] ?? "";
@@ -24,7 +24,15 @@ export function validateCurrencyAmount(
   rawAmount: string,
   currency: CurrencyCode,
 ): { ok: true; canonical: string } | { ok: false; message: string } {
+  if (!CURRENCY_CODES.includes(currency)) return { ok: false, message: "Unsupported currency" };
   const rule = CURRENCY_POLICY[currency];
+  // Bound work before constructing a BigInt from untrusted request data.
+  if (typeof rawAmount !== "string" || rawAmount.length > rule.maxAmount.length) {
+    return {
+      ok: false,
+      message: `${currency} amount must be a decimal string within the allowed limit`,
+    };
+  }
   const minor = parseMinorUnits(rawAmount, rule.decimals);
   if (minor === null) {
     return {

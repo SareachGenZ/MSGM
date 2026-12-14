@@ -1,4 +1,6 @@
 import { Module } from "@nestjs/common";
+import { EventStateClient } from "./infrastructure/http/event-state.client.js";
+import { EVENT_STATE } from "./application/rbac/rbac.service.js";
 import { RbacService } from "./application/rbac/rbac.service.js";
 import { UserManagementService } from "./application/users/user-management.service.js";
 import { parseServiceEnv, SERVICE_ENV_TOKEN } from "./config/env.js";
@@ -35,6 +37,7 @@ import { UserPrismaService } from "./infrastructure/persistence/prisma.service.j
       provide: SERVICE_ENV_TOKEN,
       useFactory: () => parseServiceEnv(),
     },
+    { provide: EVENT_STATE, useClass: EventStateClient },
     UserPrismaService,
     PrismaUserStore,
     PrismaRbacStore,

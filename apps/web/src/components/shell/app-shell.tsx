@@ -1,5 +1,7 @@
 "use client";
 
+import { useEventContext } from "@/components/events/query-boundary";
+import { EventSelector } from "@/components/events/selector";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -151,6 +153,7 @@ function getInitials(displayName: string): string {
 export function AppShell({ user, navItems, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { leave } = useEventContext();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -172,6 +175,7 @@ export function AppShell({ user, navItems, children }: AppShellProps) {
   async function handleSignOut() {
     if (signingOut) return;
     setSigningOut(true);
+    leave();
     try {
       await fetch("/api/bff/logout", {
         method: "POST",
@@ -356,13 +360,7 @@ export function AppShell({ user, navItems, children }: AppShellProps) {
                 >
                   Menu
                 </Button>
-                <div className="flex items-center gap-2 rounded-full bg-[var(--surface-muted)] px-3.5 py-1.5 text-xs font-medium">
-                  <span className="size-2 rounded-full bg-[#e15cf3]" aria-hidden="true" />
-                  <span className="text-[var(--text-muted)]">Scope:</span>
-                  <span className="font-semibold text-[var(--foreground)]">
-                    All Authorized Events
-                  </span>
-                </div>
+                <EventSelector />
               </div>
 
               <div className="flex items-center gap-2.5 sm:gap-3">

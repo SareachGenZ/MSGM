@@ -64,6 +64,14 @@ export interface GiftSummaryDto {
   readonly createdAt: string;
 }
 
+export interface GiftFormOptions {
+  eventId: string;
+  active: boolean;
+  allowedCurrencies: CurrencyCode[];
+  sessions: { id: string; name: string }[];
+  categories: { id: string; name: string; type: GiftType }[];
+}
+
 export interface GiftDecisionRequest {
   readonly expectedVersion: number;
   readonly decision: GiftDecisionAction;

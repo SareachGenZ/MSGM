@@ -7,6 +7,9 @@ export interface QueryAuditEntriesInput {
   readonly actorId?: string;
   readonly action?: string;
   readonly resourceType?: string;
+  readonly resourceId?: string;
+  readonly from?: Date;
+  readonly to?: Date;
   readonly limit: number;
   readonly cursorOccurredAt?: Date;
   readonly cursorId?: string;

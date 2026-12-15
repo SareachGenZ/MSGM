@@ -31,7 +31,8 @@ interface RoutePolicy {
   readonly requiredPermission?: string;
   readonly additionalPermissions?: readonly string[];
   readonly routeEventId?: string;
-  readonly upstream: "auth" | "user" | "audit" | "event" | "guest" | "gift" | "unimplemented";
+  readonly upstream:
+    "auth" | "user" | "audit" | "event" | "guest" | "gift" | "collection" | "unimplemented";
 }
 
 export interface GatewayProxyRequest {
@@ -168,6 +169,60 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
   if (eventMatch) {
     const routeEventId = eventMatch[1];
     const subPath = eventMatch[2] ?? "";
+    if (upperMethod === "GET" && /^\/gifts\/[0-9a-f-]{36}\/history$/i.test(subPath))
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "gifts.history",
+        upstream: "gift",
+      };
+    if (upperMethod === "GET" && /^\/collection-sessions\/[0-9a-f-]{36}\/summary$/i.test(subPath))
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "collection.manage",
+        upstream: "gift",
+      };
+    if (upperMethod === "GET" && subPath === "/assignments/collectors")
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "collection.assign",
+        upstream: "user",
+      };
+    if (upperMethod === "GET" && subPath === "/review-queue")
+      return { scope: "EVENT", routeEventId, requiredPermission: "gifts.verify", upstream: "gift" };
+    if (upperMethod === "POST" && /^\/gifts\/[0-9a-f-]{36}\/decisions$/i.test(subPath))
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "gifts.verify",
+        upstream: "collection",
+      };
+    if (
+      (["GET", "POST"].includes(upperMethod) &&
+        /^\/collection-sessions\/[0-9a-f-]{36}\/assignments$/.test(subPath)) ||
+      (upperMethod === "DELETE" &&
+        /^\/collection-sessions\/[0-9a-f-]{36}\/assignments\/[0-9a-f-]{36}$/.test(subPath))
+    )
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "collection.assign",
+        upstream: "collection",
+      };
+    if (
+      (["GET", "POST"].includes(upperMethod) && subPath === "/collection-sessions") ||
+      (upperMethod === "GET" && /^\/collection-sessions\/[0-9a-f-]{36}$/.test(subPath)) ||
+      (upperMethod === "POST" &&
+        /^\/collection-sessions\/[0-9a-f-]{36}\/(open|close|reopen)$/.test(subPath))
+    )
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "collection.manage",
+        upstream: "collection",
+      };
     if (
       upperMethod === "GET" &&
       (subPath === "/gifts" || /^\/gifts\/(options|[0-9a-f-]{36})$/i.test(subPath))
@@ -179,9 +234,29 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
         upstream: "gift",
       };
     }
-    if (upperMethod === "POST" && subPath === "/gifts") {
+    if (
+      upperMethod === "POST" &&
+      (subPath === "/gifts" || /^\/gifts\/[0-9a-f-]{36}\/resubmit$/i.test(subPath))
+    ) {
       return { scope: "EVENT", routeEventId, requiredPermission: "gifts.submit", upstream: "gift" };
     }
+    if (upperMethod === "POST" && /^\/gifts\/[0-9a-f-]{36}\/corrections$/i.test(subPath))
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "gifts.correct.request",
+        upstream: "gift",
+      };
+    if (
+      upperMethod === "POST" &&
+      /^\/gifts\/[0-9a-f-]{36}\/corrections\/[0-9a-f-]{36}\/decision$/i.test(subPath)
+    )
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "gifts.correct.approve",
+        upstream: "gift",
+      };
     if (upperMethod === "POST" && subPath === "/transitions")
       return {
         scope: "EVENT",
@@ -394,7 +469,12 @@ export class GatewayProxyService {
 
     const policy = classifyAuthenticatedRoute(upperMethod, subPath);
     // A signing key alone cannot confirm a collector's session is still active.
-    if (policy.upstream === "gift" && !this.env.AUTH_SERVICE_ORIGIN) {
+    if (
+      (policy.upstream === "gift" ||
+        policy.upstream === "collection" ||
+        policy.requiredPermission === "collection.assign") &&
+      !this.env.AUTH_SERVICE_ORIGIN
+    ) {
       return errorResponse(
         503,
         "SERVICE_UNAVAILABLE",
@@ -432,6 +512,7 @@ export class GatewayProxyService {
       event: [this.env.EVENT_SERVICE_ORIGIN, "Event"],
       guest: [this.env.GUEST_SERVICE_ORIGIN, "Guest"],
       audit: [this.env.AUDIT_SERVICE_ORIGIN, "Audit"],
+      collection: [this.env.COLLECTION_SERVICE_ORIGIN, "Collection"],
       gift: [this.env.GIFT_SERVICE_ORIGIN, "Gift"],
     } as const;
     const [origin, label] = services[policy.upstream];

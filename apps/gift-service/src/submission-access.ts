@@ -31,7 +31,14 @@ export async function giftAccess(
   actorId: string,
   eventId: string,
   correlationId: string,
-  permission: "gifts.read" | "gifts.submit",
+  permission:
+    | "gifts.read"
+    | "gifts.history"
+    | "reports.read"
+    | "gifts.submit"
+    | "gifts.verify"
+    | "gifts.correct.request"
+    | "gifts.correct.approve",
 ) {
   const {
     INTERNAL_SERVICE_TOKEN: token,
@@ -63,10 +70,14 @@ export async function giftAccess(
       eventId,
       correlationId,
     });
+    const canReadHistory =
+      !!permissions?.eventRoles?.some((role) => role === "OWNER" || role === "EVENT_ADMIN") &&
+      permissions.eventPermissions.includes("gifts.history");
     if (
       !permissions?.isActive ||
       permissions.userId !== actorId ||
       !permissions.hasEventAccess ||
+      (permission === "gifts.history" && !canReadHistory) ||
       !permissions.eventPermissions.includes(permission)
     )
       return null;
@@ -76,6 +87,9 @@ export async function giftAccess(
       collection,
       guests,
       canSubmit: permissions.eventPermissions.includes("gifts.submit"),
+      canReadHistory,
+      canRequest: permissions.eventPermissions.includes("gifts.correct.request"),
+      canReview: permissions.eventPermissions.includes("gifts.correct.approve"),
       canAttach: permissions.eventPermissions.includes("files.upload"),
     };
   } catch {

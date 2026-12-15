@@ -387,6 +387,32 @@ export class EventAssignmentsController {
     @Inject(RbacService) private readonly rbac: RbacService,
   ) {}
 
+  @Get("collectors")
+  @Header("cache-control", "no-store")
+  async eligibleCollectors(
+    @Param("eventId") eventId: string,
+    @Headers("authorization") authorizationHeader?: string,
+    @Headers("x-actor-id") actorIdHeader?: string,
+    @Headers("x-correlation-id") correlationHeader?: string,
+  ) {
+    const correlationId = resolveCorrelationId(correlationHeader);
+    const actorId = requireAuthenticatedActorId(
+      this.env,
+      authorizationHeader,
+      actorIdHeader,
+      correlationId,
+    );
+    if (!UUID_REGEX.test(eventId)) {
+      throw buildErrorException(400, "VALIDATION_ERROR", "Invalid event ID", correlationId);
+    }
+    try {
+      const items = await this.rbac.eligibleCollectors(actorId, eventId, correlationId);
+      return { data: items, correlationId };
+    } catch (error) {
+      throw mapRbacError(error, correlationId);
+    }
+  }
+
   @Get()
   @Header("cache-control", "no-store")
   async listAssignments(

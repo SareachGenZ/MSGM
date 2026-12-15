@@ -1,0 +1,123 @@
+.verify-view {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.verify-view h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.verify-view .verify-layout {
+  display: grid;
+  grid-template-columns: minmax(18rem, 34%) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.verify-view .verify-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: center;
+}
+.verify-view .verify-item {
+  display: grid;
+  gap: 0.3rem;
+  text-align: left;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.7rem;
+  cursor: pointer;
+}
+.verify-view .verify-item[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--surface-muted);
+}
+.verify-view .verify-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.verify-view .verify-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.verify-view .verify-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.4rem;
+}
+.verify-view .verify-grid dt {
+  font-size: 0.85rem;
+  margin-bottom: 0.2rem;
+}
+.verify-view .verify-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.verify-view .verify-choices button {
+  min-height: 44px;
+}
+.verify-view :is(input, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  border-radius: 0.7rem;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  padding: 0.6rem 0.8rem;
+}
+.verify-view input {
+  min-height: 44px;
+}
+.verify-view .verify-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  border-radius: 1rem;
+  background: var(--surface-muted);
+  padding: 0.25rem 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.verify-view .verify-badge::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--wgms-pending);
+}
+.verify-view .verify-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+@media (max-width: 850px) {
+  .verify-view .verify-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .verify-view .verify-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .verify-view .wedding-section {
+    padding: 1rem;
+  }
+  .verify-view .verify-actions button {
+    width: 100%;
+  }
+}

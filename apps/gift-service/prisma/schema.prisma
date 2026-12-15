@@ -124,12 +124,33 @@ model GiftRevision {
   gift             Gift           @relation("History", fields: [eventId, giftId, type], references: [eventId, id, type], onUpdate: Restrict, onDelete: Restrict)
   effectiveFor     Gift[]         @relation("Effective")
   decisions        GiftDecision[]
+  correctionBases  GiftCorrection[] @relation("CorrectionBase")
+  proposals        GiftCorrection[] @relation("CorrectionProposal")
 
   @@unique([giftId, revisionNo])
   @@unique([eventId, giftId, id])
 }
 
+// The partial unique index on pending requests is managed in SQL.
+model GiftCorrection {
+  id                 String       @id @db.Uuid
+  eventId            String       @db.Uuid
+  giftId             String       @db.Uuid
+  baseVersion        Int
+  baseRevisionId     String       @db.Uuid
+  proposedRevisionId String       @unique @db.Uuid
+  decisionId         String?      @unique @db.Uuid
+  decision           GiftDecision? @relation(fields: [decisionId], references: [id], onUpdate: Restrict, onDelete: Restrict)
+  requestedBy        String       @db.Uuid
+  reason             String
+  status             String       @default("PENDING")
+  createdAt          DateTime     @default(now()) @db.Timestamptz(3)
+  base               GiftRevision @relation("CorrectionBase", fields: [eventId, giftId, baseRevisionId], references: [eventId, giftId, id], onUpdate: Restrict, onDelete: Restrict)
+  proposed           GiftRevision @relation("CorrectionProposal", fields: [eventId, giftId, proposedRevisionId], references: [eventId, giftId, id], onUpdate: Restrict, onDelete: Restrict)
+}
+
 model GiftDecision {
+  correction GiftCorrection?
   id         String       @id @default(uuid()) @db.Uuid
   eventId    String       @db.Uuid
   giftId     String       @db.Uuid

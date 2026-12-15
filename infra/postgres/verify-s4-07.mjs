@@ -142,6 +142,7 @@ async function main() {
   const ids = {
     ownerA: randomUUID(),
     ownerB: randomUUID(),
+    reviewer: randomUUID(),
     collector: randomUUID(),
     viewer: randomUUID(),
     platformAdminOnly: randomUUID(),
@@ -150,6 +151,7 @@ async function main() {
   const syntheticUserIds = [
     ids.ownerA,
     ids.ownerB,
+    ids.reviewer,
     ids.collector,
     ids.viewer,
     ids.platformAdminOnly,
@@ -184,6 +186,7 @@ async function main() {
     const usersList = [
       { id: ids.ownerA, name: "S407 Owner A" },
       { id: ids.ownerB, name: "S407 Owner B" },
+      { id: ids.reviewer, name: "S706 Reviewer" },
       { id: ids.collector, name: "S407 Collector" },
       { id: ids.viewer, name: "S407 Viewer" },
       { id: ids.platformAdminOnly, name: "S407 Platform Admin" },
@@ -307,16 +310,18 @@ async function main() {
     ]);
 
     const giftEnabled = !!process.env.WGMS_TEST_GIFT_URL;
-    let giftOrigin;
+    let giftOrigin, collectionOrigin;
     if (giftEnabled) {
       const collectionPort = await reservePort();
+      const giftPort = await reservePort();
       const shared = {
+        BROKER_URL: "",
         NODE_ENV: "production",
         HOST: "127.0.0.1",
         INTERNAL_SERVICE_TOKEN: internalToken,
       };
       for (const name of ["collection", "gift"]) {
-        const port = name === "collection" ? collectionPort : await reservePort();
+        const port = name === "collection" ? collectionPort : giftPort;
         const cwd = resolve("apps/" + name + "-service");
         const proc = startProcess(name, cwd, [resolve(cwd, "dist/main.js")], {
           ...shared,
@@ -326,11 +331,13 @@ async function main() {
           EVENT_SERVICE_ORIGIN: eventOrigin,
           GUEST_SERVICE_ORIGIN: guestOrigin,
           COLLECTION_SERVICE_ORIGIN: "http://127.0.0.1:" + collectionPort,
+          GIFT_SERVICE_ORIGIN: "http://127.0.0.1:" + giftPort,
         });
         spawned.push(proc);
         const origin = "http://127.0.0.1:" + port;
         await waitForReady(proc, origin + "/health/ready");
         if (name === "gift") giftOrigin = origin;
+        if (name === "collection") collectionOrigin = origin;
       }
     }
     const gatewayProc = startProcess(
@@ -348,6 +355,7 @@ async function main() {
         EVENT_SERVICE_ORIGIN: eventOrigin,
         GUEST_SERVICE_ORIGIN: guestOrigin,
         GIFT_SERVICE_ORIGIN: giftOrigin,
+        COLLECTION_SERVICE_ORIGIN: collectionOrigin,
         JWKS_URL: `${authOrigin}/.well-known/jwks.json`,
         JWT_ISSUER: authOrigin,
         JWT_AUDIENCE: "wgms-api",
@@ -617,6 +625,39 @@ async function main() {
         api,
         tok,
         collectionUrl: requireRuntimeUrl("collection"),
+      });
+      const { verifyCollectionWeb } = await import("./verify-s6-05.mjs");
+      await verifyCollectionWeb({
+        webOrigin,
+        webOwnerA,
+        webOwnerB,
+        webViewer,
+        webCollector,
+        evA,
+        ids,
+        g1,
+      });
+      const { verifyVerificationWeb } = await import("./verify-s6-06.mjs");
+      const reviewerRole = await userPrisma.role.findFirstOrThrow({
+        where: { scope: "EVENT", name: "EVENT_ADMIN" },
+      });
+      assert.equal(
+        (
+          await api(tok.ownerA, "POST", `/events/${evA}/assignments`, {
+            userId: ids.reviewer,
+            roleId: reviewerRole.id,
+          })
+        ).status,
+        201,
+      );
+      await verifyVerificationWeb({
+        webReviewer: await webAuth(emails[ids.reviewer]),
+        webOrigin,
+        webOwnerA,
+        webOwnerB,
+        webViewer,
+        webCollector,
+        evA,
       });
     }
     // 4. Audit outbox PII safety across guest workflows

@@ -8,6 +8,7 @@ import {
   type CreateGiftRequest,
   type CursorPageMeta,
   type FieldError,
+  type GiftDecisionReceipt,
   type GiftDecisionRequest,
   type GiftSummaryDto,
   type HealthResponse,
@@ -198,7 +199,7 @@ export class WgmsApiClient {
     idempotencyKey: string,
     options?: Omit<RequestCallOptions, "idempotencyKey">,
   ) {
-    return this.request<ApiSuccessEnvelope<GiftSummaryDto>>(
+    return this.request<ApiSuccessEnvelope<GiftDecisionReceipt>>(
       `${API_PREFIX}/events/${encodeURIComponent(eventId)}/gifts/${encodeURIComponent(giftId)}/decisions`,
       {
         ...options,

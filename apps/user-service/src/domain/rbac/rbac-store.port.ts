@@ -99,6 +99,7 @@ export interface RbacStorePort {
   replaceRolePermissions(input: ReplaceRolePermissionsInput): Promise<RoleRecord>;
   assignPlatformRole(input: AssignPlatformRoleInput): Promise<PlatformRoleRecord>;
   revokePlatformRole(input: RevokePlatformRoleInput): Promise<void>;
+  eligibleCollectors(eventId: string): Promise<{ id: string; displayName: string }[]>;
   listEventAssignments(eventId: string): Promise<readonly EventAssignmentRecord[]>;
   findEventAssignmentById(
     eventId: string,

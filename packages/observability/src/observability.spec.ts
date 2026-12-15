@@ -124,6 +124,7 @@ describe("@wgms/observability", () => {
         leasePendingBatch: async () => [sample],
         markPublished: async (id) => {
           published.push(id);
+          return true;
         },
         markRetryFailed: async (id, attemptCount) => {
           failed.push({ id, attemptCount });

@@ -1,4 +1,5 @@
 "use client";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,6 +11,7 @@ import { guestDetailQuery } from "@/lib/guests/queries";
 import { giftQuery } from "@/lib/gifts/queries";
 import { giftValue, type Gift, type GiftPage } from "@/lib/gifts/model";
 import { GiftForm } from "./gift-form";
+import { GiftHistory } from "./gift-history";
 
 function Notice({ retry }: { retry?: () => void }) {
   return (
@@ -133,6 +135,9 @@ function Directory({ base, zone }: { base: string; zone: string }) {
                   <div>
                     <strong>{label(g.type)}</strong>
                     <small className="block">{g.reference}</small>
+                    {result.data?.meta.pendingCorrectionGiftIds?.includes(g.id) && (
+                      <small className="block font-semibold">Correction pending</small>
+                    )}
                   </div>
                   <span>{date(g.collectedAt, zone)}</span>
                   <strong>{giftValue(g)}</strong>
@@ -169,10 +174,21 @@ function Directory({ base, zone }: { base: string; zone: string }) {
   );
 }
 function NewGift({ base }: { base: string }) {
+  const requested = useSearchParams().get("sessionId");
   const { scope } = useEventContext();
   const result = useQuery(giftQuery<{ data: GiftFormOptions }>(scope, "options"));
   if (!result.data) return <Notice retry={result.isError ? result.refetch : undefined} />;
-  const options = result.data.data;
+  const available = result.data.data;
+  const options =
+    requested === null
+      ? available
+      : { ...available, sessions: available.sessions.filter((s) => s.id === requested) };
+  if (requested !== null && !options.sessions.length)
+    return (
+      <p role="alert">
+        This session is closed or unavailable. Return to Collection to choose a session.
+      </p>
+    );
   if (!options.active || !options.sessions.length)
     return (
       <section className="wedding-panel wedding-section">
@@ -183,7 +199,7 @@ function NewGift({ base }: { base: string }) {
         </button>
       </section>
     );
-  return <GiftForm base={base} options={options} />;
+  return <GiftForm key={requested} base={base} options={options} />;
 }
 function Detail({ id, zone }: { id: string; zone: string }) {
   const { scope } = useEventContext();
@@ -193,47 +209,50 @@ function Detail({ id, zone }: { id: string; zone: string }) {
   if (result.isError) return <Notice retry={result.refetch} />;
   if (!g) return <Notice />;
   return (
-    <section className="wedding-panel wedding-section space-y-5">
-      <div className="wedding-heading">
-        <h2>
-          {label(g.type)} · {giftValue(g)}
-        </h2>
-        <span className="wedding-status">{label(g.status)}</span>
-      </div>
-      <dl className="gift-grid">
-        <div>
-          <dt>Reference</dt>
-          <dd>{g.reference}</dd>
+    <>
+      <section className="wedding-panel wedding-section space-y-5">
+        <div className="wedding-heading">
+          <h2>
+            {label(g.type)} · {giftValue(g)}
+          </h2>
+          <span className="wedding-status">{label(g.status)}</span>
         </div>
-        <div>
-          <dt>Guest</dt>
-          <dd>
-            {guest.isError ? (
-              "Guest unavailable"
-            ) : guest.data ? (
-              <Link href={"/events/" + scope.eventId + "/guests/" + g.guestId}>
-                {guest.data.name}
-              </Link>
-            ) : (
-              "Loading…"
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Collected · {zone}</dt>
-          <dd>{date(g.collectedAt, zone)}</dd>
-        </div>
-        <div>
-          <dt>Category</dt>
-          <dd>{g.categoryName ?? "Uncategorized"}</dd>
-        </div>
-        {g.description && (
+        <dl className="gift-grid">
           <div>
-            <dt>Description</dt>
-            <dd>{g.description}</dd>
+            <dt>Reference</dt>
+            <dd>{g.reference}</dd>
           </div>
-        )}
-      </dl>
-    </section>
+          <div>
+            <dt>Guest</dt>
+            <dd>
+              {guest.isError ? (
+                "Guest unavailable"
+              ) : guest.data ? (
+                <Link href={"/events/" + scope.eventId + "/guests/" + g.guestId}>
+                  {guest.data.name}
+                </Link>
+              ) : (
+                "Loading…"
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Collected · {zone}</dt>
+            <dd>{date(g.collectedAt, zone)}</dd>
+          </div>
+          <div>
+            <dt>Category</dt>
+            <dd>{g.categoryName ?? "Uncategorized"}</dd>
+          </div>
+          {g.description && (
+            <div>
+              <dt>Description</dt>
+              <dd>{g.description}</dd>
+            </div>
+          )}
+        </dl>
+      </section>
+      <GiftHistory key={scope.partition + g.eventId + g.id} gift={g} zone={zone} />
+    </>
   );
 }

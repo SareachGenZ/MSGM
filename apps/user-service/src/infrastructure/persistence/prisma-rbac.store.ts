@@ -516,6 +516,25 @@ export class PrismaRbacStore implements RbacStorePort {
     });
   }
 
+  async eligibleCollectors(eventId: string) {
+    return this.prisma.getClient().user.findMany({
+      where: {
+        status: "ACTIVE",
+        eventAssignments: {
+          some: {
+            eventId,
+            status: "ACTIVE",
+            role: {
+              scope: "EVENT",
+              permissions: { some: { permission: { code: "gifts.submit" } } },
+            },
+          },
+        },
+      },
+      orderBy: [{ displayName: "asc" }, { id: "asc" }],
+      select: { id: true, displayName: true },
+    });
+  }
   async listEventAssignments(eventId: string): Promise<readonly EventAssignmentRecord[]> {
     const rows = await this.prisma.getClient().eventAssignment.findMany({
       where: { eventId },

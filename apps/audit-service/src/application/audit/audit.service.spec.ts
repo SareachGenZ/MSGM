@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { DOMAIN_EVENT_TYPES } from "@wgms/contracts";
 import { REDACTED_VALUE } from "@wgms/observability";
 import { AuditService } from "./audit.service.js";
+import { AuditQueryController } from "../../infrastructure/http/audit.controllers.js";
+import { parseServiceEnv } from "../../config/env.js";
 import type {
   AuditEntryPage,
   AuditStorePort,
@@ -90,5 +92,14 @@ describe("AuditService ingestion, redaction, and scoping (WG-S2-09)", () => {
     const targetEventId = randomUUID();
     await service.queryEventAuditLogs(targetEventId, { limit: 10 });
     expect(queried[1]?.eventId).toBe(targetEventId);
+    const token = randomUUID();
+    const controller = new AuditQueryController(
+      parseServiceEnv({ INTERNAL_SERVICE_TOKEN: token }),
+      service,
+    );
+    await expect(
+      controller.listEventAuditLogs(targetEventId, {}, "Bearer " + token, actorId),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(queried).toHaveLength(2);
   });
 });

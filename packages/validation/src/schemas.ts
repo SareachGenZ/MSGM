@@ -19,6 +19,23 @@ export const currencyCodeSchema = z.enum(CURRENCY_CODES);
 
 export const idempotencyKeySchema = z.string().uuid();
 
+export const correctionProposalSchema = z.strictObject({
+  expectedVersion: z.int().positive().max(2147483646),
+  reason: z.string().trim().min(1).max(500),
+  categoryId: z.uuid().nullable().optional(),
+  amount: z.string().optional(),
+  currency: currencyCodeSchema.optional(),
+  description: z.string().optional(),
+  estimateAmount: z.string().nullable().optional(),
+  estimateCurrency: currencyCodeSchema.nullable().optional(),
+});
+
+export const correctionDecisionSchema = z.strictObject({
+  expectedVersion: z.int().positive().max(2147483646),
+  decision: z.enum(["APPROVE", "REJECT"]),
+  reason: z.string().trim().min(1).max(500).nullish(),
+});
+
 export const cursorPaginationQuerySchema = z
   .object({
     cursor: z.string().min(1).max(256).optional(),
@@ -141,7 +158,7 @@ export function giftRequestForCurrencies(allowed: readonly (typeof CURRENCY_CODE
 
 export const giftDecisionRequestSchema = z
   .object({
-    expectedVersion: z.number().int().min(1),
+    expectedVersion: z.number().int().min(1).max(2147483646),
     decision: z.enum(GIFT_DECISIONS),
     reason: z.string().trim().max(500).nullable(),
   })

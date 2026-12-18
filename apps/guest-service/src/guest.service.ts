@@ -114,6 +114,10 @@ const GUEST_EXPORT_MAX_ROWS = 10_000;
 export class GuestService {
   constructor(private readonly db: PrismaClient) {}
 
+  reportCategories(eventId: string) {
+    return this.db.guest.findMany({ where: { eventId }, select: { id: true, categoryId: true } });
+  }
+
   private buildListWhere(
     eventId: string,
     filters: {

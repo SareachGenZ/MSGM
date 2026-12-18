@@ -32,7 +32,15 @@ interface RoutePolicy {
   readonly additionalPermissions?: readonly string[];
   readonly routeEventId?: string;
   readonly upstream:
-    "auth" | "user" | "audit" | "event" | "guest" | "gift" | "collection" | "unimplemented";
+    | "auth"
+    | "user"
+    | "audit"
+    | "event"
+    | "guest"
+    | "gift"
+    | "collection"
+    | "reporting"
+    | "unimplemented";
 }
 
 export interface GatewayProxyRequest {
@@ -281,6 +289,13 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
               : "events.update",
       };
     }
+    if (upperMethod === "GET" && subPath === "/reports/summary")
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "reports.read",
+        upstream: "reporting",
+      };
     if (upperMethod === "GET" && subPath === "/audit-logs") {
       return {
         scope: "EVENT",
@@ -512,6 +527,7 @@ export class GatewayProxyService {
       event: [this.env.EVENT_SERVICE_ORIGIN, "Event"],
       guest: [this.env.GUEST_SERVICE_ORIGIN, "Guest"],
       audit: [this.env.AUDIT_SERVICE_ORIGIN, "Audit"],
+      reporting: [this.env.REPORTING_SERVICE_ORIGIN, "Reporting"],
       collection: [this.env.COLLECTION_SERVICE_ORIGIN, "Collection"],
       gift: [this.env.GIFT_SERVICE_ORIGIN, "Gift"],
     } as const;

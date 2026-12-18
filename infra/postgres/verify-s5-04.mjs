@@ -33,6 +33,7 @@ async function start(name) {
 
 try {
   for (const name of ["user", "event", "guest", "collection", "audit", "gift"]) await start(name);
+  if (process.env.WGMS_TEST_REPORTING_URL) await start("reporting");
   // Ephemeral Gift port becomes available only after Collection starts.
   const { SERVICE_ENV_TOKEN } = await import("../../apps/collection-service/dist/config/env.js");
   apps.collection.get(SERVICE_ENV_TOKEN).GIFT_SERVICE_ORIGIN = await apps.gift.getUrl();

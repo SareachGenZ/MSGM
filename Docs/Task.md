@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 7 are accepted locally. Gates `G0` through `G3` are approved. Sprint 8 is active with WG-S8-01 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 7 are accepted locally. Gates `G0` through `G3` are approved. Sprint 8 is active with WG-S8-02 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -1125,17 +1125,19 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 **Inherited traceability:** FR-03,16,22; AC-M03,16,22
 **Sprint prerequisites:** WG-S7-08
 
-- [ ] **WG-S8-01 — Implement Reporting projection schemas and inbox/checkpoints**
+- [x] **WG-S8-01 — Implement Reporting projection schemas and inbox/checkpoints**
   - Priority: P1; dependencies: sprint prerequisites.
   - Acceptance/evidence: For AT-09, duplicate delivery changes the Reporting projection only once. Test out-of-order delivery and document projection rebuild.
   - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-01-reporting-projections` from `e9915f7`. FR-03/16/22, AC-M03/16/22, AT-09, D06/08/09, ADR-001/003. Additive Reporting migration `20261218010000_reporting_projections`. See [rebuild procedure](WG-S8-01-rebuild.md). Reuses three local workspace packages. No external version changes, new access grants or public API.
   - Windows, Node 26.3.1, pnpm 12.28.0. Offline install attempts exited 1 due to missing registry metadata. `pnpm.cmd install --frozen-lockfile --prefer-offline` passed. Prisma 6.19.3 format, migration diff and generate passed. `pnpm.cmd --filter @wgms/reporting-service...` with `run build` and `pnpm.cmd --filter @wgms/reporting-service` with `run lint`, `run typecheck`, `run test --runInBand` passed (14 tests, 2 suites).
-  - Disposable PostgreSQL 16 and RabbitMQ 3 on loopback. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s7-05.mjs` and [`node infra/postgres/verify-s8-01.mjs`](../infra/postgres/verify-s8-01.mjs) passed (exit 0). Tested duplicate and older messages, rollback, conflicting wedding scope, archived guest ordering and broker delivery. Synthetic snapshots only. Guest relay, full Guest dimensions and historical backfill remain unavailable. Hosted CI and owner review pending. WG-S8-02 follows acceptance.
+  - Disposable PostgreSQL 16 and RabbitMQ 3 on loopback. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s7-05.mjs` and [`node infra/postgres/verify-s8-01.mjs`](../infra/postgres/verify-s8-01.mjs) passed (exit 0). Tested duplicate and older messages, rollback, conflicting wedding scope, archived guest ordering and broker delivery. Synthetic snapshots only. Guest relay, full Guest dimensions and historical backfill remain unavailable. Dim Sareach accepted `7f1149e` locally and authorized WG-S8-02 on 2026-12-18. Hosted CI pending.
 
 - [ ] **WG-S8-02 — Implement report summaries, filters and freshness**
   - Priority: P1; dependencies: WG-S8-01.
   - Acceptance/evidence: Event/category/staff/date filters; separate currency/status/physical estimates; reconciliation compares authority.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-02-report-summaries` from `7f1149e`. FR-16, AC-M16, AT-06, D07/08/09. See Design section 8.3. Gateway and Reporting check existing reports.read. Event provides timezone and Guest supplies current guest category IDs. No new grants, external dependencies or migrations.
+  - Windows, Node 26.3.1, pnpm 12.28.0. `pnpm.cmd install --frozen-lockfile --prefer-offline` linked workspace authz. Initial build and typecheck failed on Prisma groupBy inference. Switched to parameterized PostgreSQL aggregation. `pnpm.cmd --filter @wgms/reporting-service --filter @wgms/gateway --filter @wgms/event-service --filter @wgms/guest-service` with `run build`, `run lint`, `run typecheck`, `run test --runInBand` passed (130 tests, 14 suites).
+  - Disposable PostgreSQL 16 and RabbitMQ 3. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs` and `node infra/postgres/verify-s5-04.mjs` with WGMS_TEST_REPORTING_URL passed (exit 0). [Gateway checks](../infra/postgres/verify-s8-02.mjs) use synthetic Gift events, simulated Auth and real authorization, revocation, filters, pagination, estimate separation and stale detection. Matching cash cannot prove full delivery. Historical backfill, hosted CI and owner review pending. WG-S8-03 follows acceptance.
 
 - [ ] **WG-S8-03 — Implement authorized asynchronous export jobs**
   - Priority: P1; dependencies: WG-S8-02.

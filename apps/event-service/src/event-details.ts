@@ -126,7 +126,12 @@ export class EventDetails {
       (tx) =>
         tx.weddingEvent.findUnique({
           where: { id: eventId },
-          select: { id: true, status: true, settings: { select: { allowedCurrencies: true } } },
+          select: {
+            id: true,
+            status: true,
+            timezone: true,
+            settings: { select: { allowedCurrencies: true } },
+          },
         }),
       { isolationLevel: "RepeatableRead" },
     );
@@ -135,6 +140,7 @@ export class EventDetails {
         eventId: event.id,
         status: event.status,
         allowedCurrencies: event.settings?.allowedCurrencies ?? currencies,
+        timezone: event.timezone,
       }
     );
   }

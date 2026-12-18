@@ -6,22 +6,23 @@ import {
   type OnModuleInit,
 } from "@nestjs/common";
 import { RabbitMqDomainConsumer } from "@wgms/observability";
-import { PrismaClient } from "../generated/prisma/index.js";
+import { ReportingDatabase } from "./reporting-database.js";
 import { SERVICE_ENV_TOKEN, type ServiceEnv } from "./config/env.js";
 import { applyProjection, routingKeys } from "./projections.js";
 
 @Injectable()
 export class ProjectionConsumer implements OnModuleInit, OnModuleDestroy {
-  private db?: PrismaClient;
   private consumer?: RabbitMqDomainConsumer;
 
-  constructor(@Inject(SERVICE_ENV_TOKEN) private readonly env: ServiceEnv) {}
+  constructor(
+    @Inject(SERVICE_ENV_TOKEN) private readonly env: ServiceEnv,
+    @Inject(ReportingDatabase) private readonly database: ReportingDatabase,
+  ) {}
 
   async onModuleInit() {
     if (!this.env.BROKER_URL) return;
     if (!this.env.DATABASE_URL) throw new Error("Reporting consumer requires a database");
-    const db = new PrismaClient({ datasourceUrl: this.env.DATABASE_URL });
-    this.db = db;
+    const db = this.database.get();
     this.consumer = new RabbitMqDomainConsumer({
       brokerUrl: this.env.BROKER_URL,
       queueName: "wgms.reporting.events",
@@ -37,6 +38,5 @@ export class ProjectionConsumer implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy() {
     await this.consumer?.stop();
-    await this.db?.$disconnect();
   }
 }

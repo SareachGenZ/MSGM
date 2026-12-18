@@ -17,7 +17,10 @@ assert.equal(broker.protocol, "amqp:");
 assert.equal(broker.hostname, "127.0.0.1");
 assert.equal(broker.username, "wgms_local");
 const db = new PrismaClient({ datasourceUrl: url.href });
-const consumer = new ProjectionConsumer({ DATABASE_URL: url.href, BROKER_URL: broker.href });
+const consumer = new ProjectionConsumer(
+  { DATABASE_URL: url.href, BROKER_URL: broker.href },
+  { get: () => db },
+);
 const publisher = new RabbitMqDomainPublisher(broker.href);
 const eventIdScope = uuid(),
   giftId = uuid(),

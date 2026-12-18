@@ -6,6 +6,8 @@ const serviceEnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4009),
   SERVICE_NAME: z.string().min(1).default("notification-service"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug"]).default("info"),
+  USER_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  INTERNAL_SERVICE_TOKEN: z.string().min(32).optional(),
   DATABASE_URL: z.string().url().optional(),
 });
 
@@ -25,6 +27,8 @@ export function parseServiceEnv(
     PORT: rawEnv.PORT,
     SERVICE_NAME: rawEnv.SERVICE_NAME,
     LOG_LEVEL: rawEnv.LOG_LEVEL,
+    USER_SERVICE_ORIGIN: rawEnv.USER_SERVICE_ORIGIN || undefined,
+    INTERNAL_SERVICE_TOKEN: rawEnv.INTERNAL_SERVICE_TOKEN || undefined,
     DATABASE_URL: rawEnv.DATABASE_URL ?? rawEnv.NOTIFICATION_DATABASE_URL,
   });
   if (!parsed.success) {
@@ -33,5 +37,10 @@ export function parseServiceEnv(
   if (parsed.data.NODE_ENV === "production" && !parsed.data.DATABASE_URL) {
     throw new Error("DATABASE_URL is required in production for notification-service");
   }
+  if (
+    parsed.data.NODE_ENV === "production" &&
+    (!parsed.data.INTERNAL_SERVICE_TOKEN || !parsed.data.USER_SERVICE_ORIGIN)
+  )
+    throw new Error("Notification authorization must be configured");
   return parsed.data;
 }

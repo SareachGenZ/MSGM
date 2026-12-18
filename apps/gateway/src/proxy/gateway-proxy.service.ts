@@ -39,6 +39,7 @@ interface RoutePolicy {
     | "guest"
     | "gift"
     | "collection"
+    | "notification"
     | "invitation"
     | "reporting"
     | "unimplemented";
@@ -127,6 +128,15 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
   ) {
     return { scope: "SELF", upstream: "auth" };
   }
+
+  if (
+    (upperMethod === "GET" && pathname === "/notifications") ||
+    (upperMethod === "POST" &&
+      (pathname === "/notifications/read-all" ||
+        /^\/notifications\/[a-f0-9-]{36}\/read$/i.test(pathname))) ||
+    (["GET", "PATCH"].includes(upperMethod) && pathname === "/me/notification-preferences")
+  )
+    return { scope: "SELF", upstream: "notification" };
 
   if (
     ((upperMethod === "GET" || upperMethod === "PATCH") &&
@@ -530,7 +540,8 @@ export class GatewayProxyService {
     const policy = classifyAuthenticatedRoute(upperMethod, subPath);
     // A signing key alone cannot confirm a collector's session is still active.
     if (
-      (policy.upstream === "gift" ||
+      (policy.upstream === "notification" ||
+        policy.upstream === "gift" ||
         policy.upstream === "collection" ||
         policy.requiredPermission === "collection.assign") &&
       !this.env.AUTH_SERVICE_ORIGIN
@@ -572,6 +583,7 @@ export class GatewayProxyService {
       event: [this.env.EVENT_SERVICE_ORIGIN, "Event"],
       guest: [this.env.GUEST_SERVICE_ORIGIN, "Guest"],
       audit: [this.env.AUDIT_SERVICE_ORIGIN, "Audit"],
+      notification: [this.env.NOTIFICATION_SERVICE_ORIGIN, "Notification"],
       invitation: [this.env.INVITATION_SERVICE_ORIGIN, "Invitation"],
       reporting: [this.env.REPORTING_SERVICE_ORIGIN, "Reporting"],
       collection: [this.env.COLLECTION_SERVICE_ORIGIN, "Collection"],

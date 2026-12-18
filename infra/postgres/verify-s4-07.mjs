@@ -388,6 +388,22 @@ async function main() {
       invitationOrigin = "http://127.0.0.1:" + port;
       await waitForReady(proc, invitationOrigin + "/health/ready");
     }
+    let notificationOrigin;
+    if (process.env.WGMS_TEST_NOTIFICATION_URL) {
+      const port = await reservePort();
+      const cwd = resolve("apps/notification-service");
+      const proc = startProcess("notification", cwd, [resolve(cwd, "dist/main.js")], {
+        NODE_ENV: "production",
+        HOST: "127.0.0.1",
+        PORT: String(port),
+        INTERNAL_SERVICE_TOKEN: internalToken,
+        USER_SERVICE_ORIGIN: userOrigin,
+        NOTIFICATION_DATABASE_URL: requireRuntimeUrl("notification"),
+      });
+      spawned.push(proc);
+      notificationOrigin = "http://127.0.0.1:" + port;
+      await waitForReady(proc, notificationOrigin + "/health/ready");
+    }
     const gatewayProc = startProcess(
       "gateway",
       resolve(process.cwd(), "apps/gateway"),
@@ -404,6 +420,7 @@ async function main() {
         GUEST_SERVICE_ORIGIN: guestOrigin,
         GIFT_SERVICE_ORIGIN: giftOrigin,
         AUDIT_SERVICE_ORIGIN: auditOrigin,
+        NOTIFICATION_SERVICE_ORIGIN: notificationOrigin,
         INVITATION_SERVICE_ORIGIN: invitationOrigin,
         REPORTING_SERVICE_ORIGIN: reportingOrigin,
         COLLECTION_SERVICE_ORIGIN: collectionOrigin,
@@ -505,6 +522,19 @@ async function main() {
       await refresh(sessions[key]);
     }
 
+    if (notificationOrigin) {
+      const { verifyInbox } = await import("./verify-s9-04.mjs");
+      await verifyInbox({
+        api,
+        ids,
+        tok,
+        evA,
+        evB,
+        origin: notificationOrigin,
+        url: requireRuntimeUrl("notification"),
+        userPrisma,
+      });
+    }
     // 1. Seed Event A taxonomy + guests + formula payload and isolated Event B guest
     const catFamA = (
       await api(tok.ownerA, "POST", `/events/${evA}/guest-categories`, { name: "Family" })

@@ -7,3 +7,71 @@ datasource db {
   provider = "postgresql"
   url      = env("NOTIFICATION_DATABASE_URL")
 }
+
+enum NotificationKind {
+  USER_INVITATION
+  EVENT_CREATED
+  INVITATION_DELIVERY
+  RSVP_SUBMITTED
+  GIFT_SUBMITTED
+  GIFT_VERIFIED
+  GIFT_REJECTED
+  PASSWORD_RESET
+  SECURITY_ALERT
+}
+
+enum Channel {
+  IN_APP
+  EMAIL
+}
+
+model Notification {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String            @db.Uuid
+  eventId     String?           @db.Uuid
+  template    NotificationKind
+  safePayload Json              @default("{}")
+  dedupeKey   String            @db.VarChar(200)
+  readAt      DateTime?         @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  attempts    DeliveryAttempt[]
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt])
+  @@index([userId, eventId])
+  @@index([userId, createdAt, id])
+}
+
+model NotificationPreference {
+  userId  String           @db.Uuid
+  channel Channel
+  kind    NotificationKind
+  enabled Boolean
+  version Int              @default(1)
+
+  @@id([userId, channel, kind])
+}
+
+model InboxCommand {
+  userId      String   @db.Uuid
+  key         String   @db.Uuid
+  requestHash String
+  result      Json
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([userId, key])
+}
+
+model DeliveryAttempt {
+  id             String       @id @default(uuid()) @db.Uuid
+  notificationId String       @db.Uuid
+  notification   Notification @relation(fields: [notificationId], references: [id])
+  attemptNo      Int
+  providerId     String?
+  status         String
+  nextAttemptAt  DateTime?    @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@unique([notificationId, attemptNo])
+  @@index([status, nextAttemptAt])
+}

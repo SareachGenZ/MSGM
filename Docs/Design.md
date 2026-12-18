@@ -543,6 +543,26 @@ D11 retains staff-managed RSVP for this release. Invitation references and QR co
 
 AT-11 is not applicable while guest self-service is excluded. The staff access regression checks are separate evidence. If the owner later approves external access, reopen D11 and AT-11 before rollout. Specify the scope and expiry of guest credentials and verify revocation, invitation isolation and privacy before enabling any guest route.
 
+### 6.8 Private notification inbox (WG-S9-04)
+
+Gateway verifies the session. Notification verifies the internal bearer, actor and active account with User Service. All results are private and no-store. A user ID, event ID or recipient supplied as a request parameter cannot select an inbox.
+
+| Route under `/api/v1` | Contract |
+|---|---|
+| GET /notifications | Optional unread=true or false, after UUID and limit 1 through 100 (default 25). Newest first by createdAt and id. Each item contains id, eventId or null, template, fixed message, createdAt and readAt or null. meta.nextCursor continues the page. meta.unreadCount covers the entire visible inbox. |
+| POST /notifications/{id}/read | Empty body. Sets readAt only once. Unknown, foreign or inaccessible IDs return 404. |
+| POST /notifications/read-all | Empty body. Marks only currently visible unread messages for the authenticated account. |
+| GET /me/notification-preferences | Returns channel, kind, enabled and version for each pair. Unset pairs have version 0. Initial defaults are IN_APP enabled and EMAIL disabled. |
+| PATCH /me/notification-preferences | One pair per request, for example `{"channel":"IN_APP","kind":"GIFT_SUBMITTED","enabled":false,"expectedVersion":0}`. Returns the new version. Changes apply to future messages. |
+
+All writes require a UUID Idempotency-Key. Replaying an identical command returns the stored receipt. Replaying read-all leaves later arrivals unread. Conflicting key use and stale preference versions return 409. Malformed parameters return 400, invalid preferences 422, missing authentication 401 and unavailable dependencies 503. Successful calls return 200 with data and correlationId.
+
+Only USER_INVITATION, PASSWORD_RESET and SECURITY_ALERT are account messages. Event messages require an active assignment and the current permission for the kind. EVENT_CREATED requires events.read, INVITATION_DELIVERY requires invitations.manage, RSVP_SUBMITTED requires rsvp.read and GIFT_SUBMITTED, GIFT_VERIFIED and GIFT_REJECTED require gifts.read. Resolve each distinct wedding in the recipient's inbox in batches of eight before filtering, pagination, counts and read-state writes. Permission lookup cost grows with the number of weddings. No cross-request permission cache.
+
+Trusted producers select recipients before enqueueing. Duplicate keys are scoped to one recipient. Stored payloads are restricted to an empty object in this version. Messages carry no guest details, references, arbitrary URLs, amounts or reset secrets. Notification preferences do not change Auth behavior. No external dispatch or event consumer runs in this step.
+
+Apply `20261218180000_notification_inbox` once as notification_migrator, then generate Prisma. Deploy Notification with NOTIFICATION_DATABASE_URL, USER_SERVICE_ORIGIN and INTERNAL_SERVICE_TOKEN. Configure NOTIFICATION_SERVICE_ORIGIN on Gateway last. Roll back Gateway first and retain the additive tables. Delivery attempts are reserved for WG-S9-05.
+
 ## 7. Authentication and authorization design
 
 ```mermaid

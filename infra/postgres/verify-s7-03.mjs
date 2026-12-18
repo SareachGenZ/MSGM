@@ -129,10 +129,13 @@ export async function verifyGiftHistory({ db, context, url, headers, token, cash
   const summary = url.slice(0, -"/gifts".length) + "/reports/summary";
   if (db.reporting) {
     const { verifySummary } = await import("./verify-s8-02.mjs");
+    const exporter = await member("EVENT_ADMIN");
     await verifySummary({
       db,
       eventId,
       summary,
+      admin: exporter.auth,
+      assignment: exporter.assignment,
       query,
       owner,
       collector: headers.authorization,

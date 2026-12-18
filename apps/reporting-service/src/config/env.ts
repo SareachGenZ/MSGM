@@ -13,6 +13,7 @@ const serviceEnvSchema = z.object({
   GUEST_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
   GIFT_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
   BROKER_URL: z.url({ protocol: /^amqps?$/ }).optional(),
+  AUDIT_SERVICE_QUEUE: z.string().min(1).default("wgms.audit.events"),
 });
 
 export type ServiceEnv = z.infer<typeof serviceEnvSchema>;
@@ -38,6 +39,7 @@ export function parseServiceEnv(
     GUEST_SERVICE_ORIGIN: rawEnv.GUEST_SERVICE_ORIGIN || undefined,
     GIFT_SERVICE_ORIGIN: rawEnv.GIFT_SERVICE_ORIGIN || undefined,
     BROKER_URL: rawEnv.BROKER_URL || undefined,
+    AUDIT_SERVICE_QUEUE: rawEnv.AUDIT_SERVICE_QUEUE,
   });
   if (!parsed.success) {
     throw new Error("Invalid environment configuration for reporting-service");

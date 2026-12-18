@@ -62,11 +62,21 @@ export class GiftReads {
     private readonly db: PrismaClient,
     private readonly env: ServiceEnv,
   ) {}
-  async reconcile(eventId: string, actorId: string, correlationId: string) {
+  async reconcile(
+    eventId: string,
+    actorId: string,
+    correlationId: string,
+    includeWatermark = false,
+  ) {
     const access = await giftAccess(this.env, actorId, eventId, correlationId, "reports.read");
     if (!access) throw new ForbiddenException();
     if ((await access.readEvent())?.eventId !== eventId) throw new NotFoundException();
-    return { data: await verifiedCashSnapshot(this.db, eventId), correlationId };
+    const { watermark, ...snapshot } = await verifiedCashSnapshot(
+      this.db,
+      eventId,
+      includeWatermark,
+    );
+    return { data: includeWatermark ? { ...snapshot, watermark } : snapshot, correlationId };
   }
   history(eventId: string, giftId: string, actorId: string, correlationId: string, query: unknown) {
     return giftHistory(this.db, this.env, eventId, giftId, actorId, correlationId, query);

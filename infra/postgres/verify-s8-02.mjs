@@ -3,7 +3,17 @@ import { randomUUID as uuid } from "node:crypto";
 import { applyProjection, routingKeys } from "../../apps/reporting-service/dist/projections.js";
 import { buildOutboxWireEnvelope } from "../../packages/observability/dist/index.js";
 
-export async function verifySummary({ db, eventId, summary, query, owner, collector, cash }) {
+export async function verifySummary({
+  db,
+  eventId,
+  summary,
+  query,
+  owner,
+  collector,
+  cash,
+  admin,
+  assignment,
+}) {
   const read = async (suffix = "") => (await query(summary + suffix, owner)).data;
   await query(summary, collector, 403);
   await query(summary.replace(eventId, uuid()), owner, 403);
@@ -53,6 +63,8 @@ export async function verifySummary({ db, eventId, summary, query, owner, collec
   assert.equal(page.nextOffset, 1);
   assert.deepEqual((await read("?limit=1&offset=1")).rows, [result.rows[1]]);
   assert.equal((await read("?offset=999")).verifiedCount, result.verifiedCount);
+  const { verifyExports } = await import("./verify-s8-03.mjs");
+  await verifyExports({ db, eventId, summary, owner, collector, admin, assignment });
   // Isolate the midnight boundary in the disposable projection. A foreign
   // wedding with the same collector and date must never affect either total.
   const collectorId = uuid();

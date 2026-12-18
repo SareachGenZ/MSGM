@@ -6,6 +6,7 @@ import {
   Headers,
   HttpException,
   Inject,
+  Injectable,
   Param,
   Query,
 } from "@nestjs/common";
@@ -15,20 +16,14 @@ import { SERVICE_ENV_TOKEN, type ServiceEnv } from "./config/env.js";
 import { ReportingDatabase } from "./reporting-database.js";
 import { authoritySchema, filtersSchema, summarize } from "./summary.js";
 
-@Controller("events/:eventId/reports")
-export class SummaryController {
+@Injectable()
+export class ReportReader {
   constructor(
     @Inject(SERVICE_ENV_TOKEN) private readonly env: ServiceEnv,
     @Inject(ReportingDatabase) private readonly database: ReportingDatabase,
   ) {}
 
-  @Get("summary")
-  @Header("Cache-Control", "private, no-store")
-  async summary(
-    @Param("eventId") rawId: string,
-    @Headers() headers: Record<string, string | undefined>,
-    @Query() query: unknown,
-  ) {
+  async authorize(rawId: string, headers: Record<string, string | undefined>, exporting: boolean) {
     const correlationId = z.uuid().safeParse(headers["x-correlation-id"]).data ?? randomUUID();
     const fail = (status: number, code: string) =>
       new HttpException(
@@ -40,8 +35,8 @@ export class SummaryController {
     if (!token || !actorId || !verifyInternalServiceBearer(headers.authorization, token))
       throw fail(401, "UNAUTHENTICATED");
     const eventId = z.uuid().toLowerCase().safeParse(rawId).data;
-    const filters = filtersSchema.safeParse(query).data;
-    if (!eventId || !filters) throw fail(400, "BAD_REQUEST");
+
+    if (!eventId) throw fail(400, "BAD_REQUEST");
     const unavailable = () => fail(503, "SERVICE_UNAVAILABLE");
     const userServiceOrigin = this.env.USER_SERVICE_ORIGIN;
     if (!userServiceOrigin) throw unavailable();
@@ -58,15 +53,26 @@ export class SummaryController {
       !access?.isActive ||
       access.userId !== actorId ||
       !access.hasEventAccess ||
-      !access.eventPermissions.includes("reports.read")
+      !access.eventPermissions.includes("reports.read") ||
+      (exporting && !access.eventPermissions.includes("reports.export"))
     )
       throw fail(403, "FORBIDDEN");
+    return { actorId, eventId, correlationId, token, fail, unavailable };
+  }
+
+  async load(
+    context: Awaited<ReturnType<ReportReader["authorize"]>>,
+    filters: z.infer<typeof filtersSchema>,
+    exporting = false,
+  ) {
+    const { eventId, actorId, correlationId, token, fail, unavailable } = context;
     const read = async <T>(origin: string | undefined, path: string, schema: z.ZodType<T>) => {
       if (!origin) throw unavailable();
       const res = await fetch(new URL("/internal/events/" + eventId + path, origin), {
         headers: {
           authorization: "Bearer " + token,
           "x-actor-id": actorId,
+          ...(exporting ? { "x-report-watermark": "1" } : {}),
           "x-correlation-id": correlationId,
         },
         redirect: "error",
@@ -111,10 +117,28 @@ export class SummaryController {
         event.timezone,
         authority,
         categories,
+        exporting,
       );
       return { data, correlationId };
     } catch {
       throw unavailable();
     }
+  }
+}
+
+@Controller("events/:eventId/reports")
+export class SummaryController {
+  constructor(@Inject(ReportReader) private readonly reader: ReportReader) {}
+  @Get("summary")
+  @Header("Cache-Control", "private, no-store")
+  async summary(
+    @Param("eventId") rawId: string,
+    @Headers() headers: Record<string, string | undefined>,
+    @Query() query: unknown,
+  ) {
+    const context = await this.reader.authorize(rawId, headers, false);
+    const filters = filtersSchema.safeParse(query).data;
+    if (!filters) throw context.fail(400, "BAD_REQUEST");
+    return this.reader.load(context, filters);
   }
 }

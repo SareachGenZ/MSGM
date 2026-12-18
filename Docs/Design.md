@@ -616,6 +616,30 @@ Verified cash total for event/currency = sum of effective approved cash revision
 - The response includes applied filters, timezone, verified count across all filtered rows, and a page of groups split by status, type and currency. `dimension` holds the selected ID or local date. `verifiedAmount` sums only verified cash. Noncash rows expose `estimateAmount` separately and count missing estimates. Money uses exact decimal strings. `limit` defaults to 50 (maximum 100). `offset` starts at zero. Use `nextOffset` until null. Each request reads a new snapshot.
 - `reconciliation` always compares **event-wide** projected and authoritative verified cash counts and totals per currency. The Gift snapshot and the local repeatable-read transaction are separate observations. A mismatch yields `STALE`. Matching cash yields `UNCONFIRMED` because the latest gift checkpoint cannot establish complete delivery. `freshness` includes the check time and last applied gift time (nullable). Neither state authorizes a final export. Unavailable or invalid reconciliation fails closed with 503.
 
+### 8.4 Asynchronous summary exports (WG-S8-03)
+
+Use the event-scoped base path `/api/v1/events/{eventId}/reports/exports`. Gateway and Reporting require current `reports.read` and `reports.export` for every request. Jobs belong to the requesting actor within the wedding. Other requesters receive 404 even when they have export permission.
+
+| Method and relative path | Request | Result |
+|---|---|---|
+| POST at base | UUID `Idempotency-Key` and JSON body below | 202 with job metadata. Retry the same request with the same key. A changed request returns 409. |
+| GET `/{jobId}` | No query | 200 with job metadata |
+| POST `/{jobId}/download` | No query | 200 private attachment after fresh authorization. Missing, incomplete and expired files return 404. |
+
+```json
+{"reportType":"SUMMARY","format":"XLSX","timezone":"Asia/Phnom_Penh","filters":{"status":"VERIFIED","groupBy":"date"}}
+```
+
+Formats are CSV, XLSX and PDF. Use the event timezone and section 8.3 filters without limit or offset. Invalid job inputs return 422. Responses wrap jobId, eventId, format, status, createdAt, snapshotAt, expiresAt and errorCode in data alongside correlationId. Access failures return 401 or 403. A missing dependency returns 503.
+
+Reporting claims QUEUED jobs with a five-minute lease, recovers abandoned RUNNING jobs, and rechecks access before generation. The private Gift reconciliation request sets `x-report-watermark: 1` to obtain a SHA-256 digest of ordered gift IDs and versions in the same statement as cash totals. A pending correction retains its base version. Reporting compares this digest with all projected gift versions and checks event-wide cash counts and amounts within its repeatable-read snapshot. The version digest detects missing versions, including noncash gifts. It does not validate individual field contents or provide an atomic snapshot across services.
+
+The worker commits SUCCEEDED, the immutable filtered snapshot, private artifact and generation outbox event together. Download records its own outbox event. FAILED jobs expose ACCESS_REVOKED, TIMEZONE_CHANGED, STALE_REPORT or GENERATION_FAILED. Resolve the cause and submit a new key to retry. Poll the original job after an ambiguous network response. Never log filters or report contents.
+
+The D10 development/test implementation keeps file bytes in Reporting's private ExportArtifact table. Each download checks expiry. The worker removes expired bytes and marks jobs EXPIRED after seven days. Financial snapshots and audit history remain intact. Production routes return 503 pending the S10 private File adapter and G4 checks. PDF uses ASCII escapes for non-Latin filter literals. CSV and XLSX preserve Unicode. Generation currently buffers the full filtered result in memory.
+
+Apply Reporting migration `20261218020000_report_exports` and regenerate Prisma before starting the worker. Deploy Gift support before Reporting and Gateway. To roll back, pause export creation, stop workers and revert the applications. Preserve the additive tables, outstanding jobs, snapshots and outbox for forward recovery. Keep expiry enforcement active before resuming downloads.
+
 ## 9. Event-driven communication
 
 **Broker selection (`D06`, `ADR-003`, approved 2026-12-10):** **RabbitMQ (AMQP 0-9-1)** over private network with durable topic exchange (`wgms.domain.events`), dot-delimited routing keys (e.g., `gift.verified`, `gift.correction_approved`), publisher confirms, durable queues, and DLX/DLQ (`*.dlq`), paired with PostgreSQL `OutboxEvent` and `InboxEvent`. Redis/BullMQ is optional for background export rendering jobs only, never financial truth. Require durable at-least-once delivery, acknowledgments, retry/dead-letter policy, monitoring and replay. A development transport is not production evidence. Outbox relay leases records, publishes and marks published after broker confirmation; duplicate delivery is expected. Consumer commits inbox dedupe and mutation before acknowledging. Envelope:

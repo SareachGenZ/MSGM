@@ -289,6 +289,20 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
               : "events.update",
       };
     }
+    if (
+      (upperMethod === "POST" &&
+        (subPath === "/reports/exports" ||
+          /^\/reports\/exports\/[a-f0-9-]{36}\/download$/i.test(subPath))) ||
+      (upperMethod === "GET" && /^\/reports\/exports\/[a-f0-9-]{36}$/i.test(subPath))
+    ) {
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "reports.export",
+        additionalPermissions: ["reports.read"],
+        upstream: "reporting",
+      };
+    }
     if (upperMethod === "GET" && subPath === "/reports/summary")
       return {
         scope: "EVENT",
@@ -783,6 +797,14 @@ export class GatewayProxyService {
     }
 
     const rawBuffer = Buffer.from(await upstreamResponse.arrayBuffer());
+    if (
+      upstreamResponse.ok &&
+      contentDisposition?.startsWith("attachment;") &&
+      (contentType === "application/pdf" ||
+        contentType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) {
+      return { status: upstreamResponse.status, headers: responseHeaders, body: rawBuffer };
+    }
     const text = rawBuffer.toString("utf8");
     let body: unknown = text;
     if (text.length === 0) {

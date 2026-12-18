@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 7 are accepted locally. Gates `G0` through `G3` are approved. Sprint 8 is active with WG-S8-02 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 7 are accepted locally. Gates `G0` through `G3` are approved. Sprint 8 is active with WG-S8-03 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -1132,17 +1132,19 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - Windows, Node 26.3.1, pnpm 12.28.0. Offline install attempts exited 1 due to missing registry metadata. `pnpm.cmd install --frozen-lockfile --prefer-offline` passed. Prisma 6.19.3 format, migration diff and generate passed. `pnpm.cmd --filter @wgms/reporting-service...` with `run build` and `pnpm.cmd --filter @wgms/reporting-service` with `run lint`, `run typecheck`, `run test --runInBand` passed (14 tests, 2 suites).
   - Disposable PostgreSQL 16 and RabbitMQ 3 on loopback. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s7-05.mjs` and [`node infra/postgres/verify-s8-01.mjs`](../infra/postgres/verify-s8-01.mjs) passed (exit 0). Tested duplicate and older messages, rollback, conflicting wedding scope, archived guest ordering and broker delivery. Synthetic snapshots only. Guest relay, full Guest dimensions and historical backfill remain unavailable. Dim Sareach accepted `7f1149e` locally and authorized WG-S8-02 on 2026-12-18. Hosted CI pending.
 
-- [ ] **WG-S8-02 — Implement report summaries, filters and freshness**
+- [x] **WG-S8-02 — Implement report summaries, filters and freshness**
   - Priority: P1; dependencies: WG-S8-01.
   - Acceptance/evidence: Event/category/staff/date filters; separate currency/status/physical estimates; reconciliation compares authority.
   - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-02-report-summaries` from `7f1149e`. FR-16, AC-M16, AT-06, D07/08/09. See Design section 8.3. Gateway and Reporting check existing reports.read. Event provides timezone and Guest supplies current guest category IDs. No new grants, external dependencies or migrations.
   - Windows, Node 26.3.1, pnpm 12.28.0. `pnpm.cmd install --frozen-lockfile --prefer-offline` linked workspace authz. Initial build and typecheck failed on Prisma groupBy inference. Switched to parameterized PostgreSQL aggregation. `pnpm.cmd --filter @wgms/reporting-service --filter @wgms/gateway --filter @wgms/event-service --filter @wgms/guest-service` with `run build`, `run lint`, `run typecheck`, `run test --runInBand` passed (130 tests, 14 suites).
-  - Disposable PostgreSQL 16 and RabbitMQ 3. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs` and `node infra/postgres/verify-s5-04.mjs` with WGMS_TEST_REPORTING_URL passed (exit 0). [Gateway checks](../infra/postgres/verify-s8-02.mjs) use synthetic Gift events, simulated Auth and real authorization, revocation, filters, pagination, estimate separation and stale detection. Matching cash cannot prove full delivery. Historical backfill, hosted CI and owner review pending. WG-S8-03 follows acceptance.
+  - Disposable PostgreSQL 16 and RabbitMQ 3. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs` and `node infra/postgres/verify-s5-04.mjs` with WGMS_TEST_REPORTING_URL passed (exit 0). [Gateway checks](../infra/postgres/verify-s8-02.mjs) use synthetic Gift events, simulated Auth and real authorization, revocation, filters, pagination, estimate separation and stale detection. Matching cash cannot prove full delivery. Dim Sareach accepted `b233d45` and authorized WG-S8-03 in session on 2026-12-18. Historical backfill and hosted CI remain pending.
 
 - [ ] **WG-S8-03 — Implement authorized asynchronous export jobs**
   - Priority: P1; dependencies: WG-S8-02.
   - Acceptance/evidence: PDF/CSV/XLSX snapshot includes filters, currency, status and timestamp; download rechecks assignment.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-03-report-exports` from `b233d45`. FR-16/18/22, AC-M16/22, AT-13, D06/09/10/12. See Design section 8.4 for API, migration and recovery. No new packages or roles. Production File adapter pending S10. No production changes.
+  - Windows, Node 26.3.1, pnpm 12.28.0. Prisma format, schema diff and generate passed. `pnpm.cmd --filter @wgms/gift-service --filter @wgms/gateway --filter @wgms/reporting-service` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` passed (65 tests, 10 suites). Lint initially rejected two non-null assertions in the new renderer tests (exit 1). Fixed and reran lint and tests. Independent csv, openpyxl and PyMuPDF readers verified 123 synthetic rows, including a five-page PDF.
+  - Two fresh disposable PostgreSQL 16 and RabbitMQ 3 runs. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs`, and `node infra/postgres/verify-s5-04.mjs` with WGMS_TEST_REPORTING_URL passed. [Export checks](../infra/postgres/verify-s8-03.mjs) covered all three formats through Gateway, duplicate and conflicting requests, request ownership, assignment revocation, expiry, snapshot grants, worker recovery, audit outbox creation and stale noncash rejection with matching cash. Simulated Auth and synthetic data. Final exits 0. Hosted CI and review pending. WG-S8-04 follows acceptance.
 
 - [ ] **WG-S8-04 — Build report views and export job UI**
   - Priority: P1; dependencies: WG-S8-02, WG-S8-03.
@@ -2581,7 +2583,7 @@ All rows are pending. Record actual result, environment, artifact, evidence and 
 - [ ] AT-10 — CSV contains invalid rows and formula text — Row errors identified; export safely escaped; approved import policy applied. — Result: Local pass for CSV preview, `D10` `PARTIAL_SUCCESS` / `ALL_OR_NOTHING` import policies, `/errors` inspection, and `sanitizeSpreadsheetCell` CSV export neutralization on 2026-12-14 (`WG-S4-04`–`07`). Review and later sprint coverage pending.
 - [ ] AT-11 — Revoked RSVP reference used — Denied; no unrelated guest information disclosed. Conditional on external RSVP approval. — Result: Not run; evidence TBD.
 - [ ] AT-12 — Signed file URL expires — Access fails; new URL requires authorization. — Result: Not run; evidence TBD.
-- [ ] AT-13 — Export requester loses assignment — Download authorization fails. — Result: Not run; evidence TBD.
+- [ ] AT-13 — Export requester loses assignment — Download authorization fails. — Result: WG-S8-03 passed locally for revocation before generation and download. S10 provider verification pending.
 - [ ] AT-14 — Archived event receives gift — Denied; audited reopening required. — Result: Not run; evidence TBD.
 - [ ] AT-15 — Account disabled during active session — Protected operations fail according to approved revocation contract. — Result: Not run; evidence TBD.
 - [ ] AT-16 — Report projection delayed — Freshness visible; authoritative reconciliation succeeds. — Result: Not run; evidence TBD.

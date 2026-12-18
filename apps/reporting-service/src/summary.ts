@@ -42,6 +42,10 @@ export const authoritySchema = z
   .object({
     eventId: id,
     snapshotAt: z.iso.datetime(),
+    watermark: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
     totals: z
       .array(
         z.object({
@@ -78,6 +82,7 @@ export async function summarize(
   timezone: string,
   authority: z.infer<typeof authoritySchema>,
   categories: Record<string, string | null>,
+  exporting = false,
 ) {
   const { eventId } = authority;
   const day = Prisma.sql`("collectedAt" AT TIME ZONE ${timezone})::date`;
@@ -106,7 +111,7 @@ export async function summarize(
     conditions.push(Prisma.sql`strpos(lower("categoryNameSnapshot"),lower(${filters.q}))>0`);
 
   // The authority covers the entire wedding even when the requested page is filtered.
-  const [rows, cash, watermark, counts] = await db.$transaction(
+  const [rows, cash, watermark, counts, versions] = await db.$transaction(
     [
       db.$queryRaw<Row[]>`
  WITH filtered AS (
@@ -117,7 +122,7 @@ export async function summarize(
  sum("effectiveAmount") FILTER (WHERE status='VERIFIED' AND type='CASH') AS amount,
  sum("estimateAmount") FILTER (WHERE type<>'CASH') AS estimate
  FROM filtered GROUP BY dimension,status,type,unit ORDER BY dimension,status,type,unit
- LIMIT ${filters.limit + 1} OFFSET ${filters.offset}`,
+ LIMIT ${exporting ? null : filters.limit + 1} OFFSET ${filters.offset}`,
       db.$queryRaw<{ currency: string; count: number; amount: Prisma.Decimal }[]>`
         SELECT currency, count(*)::int AS count, sum("effectiveAmount") AS amount
         FROM "GiftProjection"
@@ -130,6 +135,11 @@ export async function summarize(
       db.$queryRaw<{ count: number }[]>`
         SELECT count(*)::int AS count FROM "GiftProjection"
         WHERE status='VERIFIED' AND ${Prisma.join(conditions, " AND ")}`,
+      db.$queryRaw<{ digest: string }[]>`
+        SELECT encode(sha256(convert_to(coalesce(string_agg(
+          "giftId"::text || ':' || "aggregateVersion"::text, ',' ORDER BY "giftId"
+        ), ''), 'UTF8')), 'hex') AS digest
+        FROM "GiftProjection" WHERE "eventId"=${eventId}::uuid AND ${!!authority.watermark}`,
     ],
     { isolationLevel: "RepeatableRead" },
   );
@@ -152,11 +162,18 @@ export async function summarize(
     freshness: {
       checkedAt: new Date().toISOString(),
       lastGiftAppliedAt: watermark._max.updatedAt,
-      status: totals.every((t) => t.matches) ? "UNCONFIRMED" : "STALE",
+      status: !totals.every((t) => t.matches)
+        ? "STALE"
+        : !authority.watermark
+          ? "UNCONFIRMED"
+          : authority.watermark === versions[0]?.digest
+            ? "RECONCILED"
+            : "STALE",
+      sourceWatermark: authority.watermark,
     },
     reconciliation: { scope: "EVENT_VERIFIED_CASH", snapshotAt: authority.snapshotAt, totals },
     verifiedCount: counts[0]?.count ?? 0,
-    rows: rows.slice(0, filters.limit).map((r) => {
+    rows: (exporting ? rows : rows.slice(0, filters.limit)).map((r) => {
       const scale = r.currency ? CURRENCY_POLICY[r.currency].decimals : 0;
       return {
         dimension: r.dimension,
@@ -169,6 +186,6 @@ export async function summarize(
         unknownEstimates: r.type !== "CASH" && !r.currency ? r.count : 0,
       };
     }),
-    nextOffset: rows.length > filters.limit ? filters.offset + filters.limit : null,
+    nextOffset: !exporting && rows.length > filters.limit ? filters.offset + filters.limit : null,
   };
 }

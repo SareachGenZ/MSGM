@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 6 and WG-S7-01 through 07 are accepted locally. Gates `G0` through `G2` are approved. Sprint 7 is at WG-S7-08 for G3 review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 7 are accepted locally. Gates `G0` through `G3` are approved. Sprint 8 is active with WG-S8-01 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -1111,10 +1111,10 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - `node infra/postgres/verify-s7-05.mjs` and `node infra/postgres/verify-s5-04.mjs` passed including broker retry, dead-letter replay, correction races, exact totals, private history, audit redaction and duplicate delivery. Session close and event completion denied new submissions while one admitted write finished once. Archive readiness simulated only. Test containers and volumes removed. `node_modules/.bin/prettier.cmd --check infra/postgres/verify-s7-03.mjs infra/postgres/verify-s7-07.mjs` passed after normalizing line endings. Final exits 0. Hosted CI pending.
   - AT-09 remains open for Reporting (WG-S8-01) and Notification (WG-S9-04/06/08). Both require evidence of one effect per duplicate event.
 
-- [ ] **WG-S7-08 — Approve G3**
+- [x] **WG-S7-08 — Approve G3**
   - Priority: P0; dependencies: WG-S7-07.
   - Acceptance/evidence: Product, technical and QA approve exact reconciliation, audit and critical gift workflows.
-  - In review on 2026-12-18. Dim Sareach to sign off for Product, Technical and QA. G3 remains open pending that decision.
+  - Dim Sareach approved G3 in session on 2026-12-18 for Product, Technical and QA and authorized WG-S8-01. Evidence in `904ec0a` and `e9915f7`. AT-09 remains required for release.
   - WG-S5-08 verified USD 0.30 and KHR 4,201 separately, excluding pending cash, physical estimates and another event. Retrying a lost acknowledgement committed one gift. WG-S6-07 covered competing reviewers, self-review denial and closure races.
   - WG-S7-07 verified USD 7.25 pending correction and USD 8.10 once approved, retained the original revision and checked replay against append-only Audit entries. Production archive remains disabled pending D07 drain and reconciliation checks. Archive readiness was simulated.
   - Windows, Node 26.3.1, pnpm 12.28.0. `pnpm.cmd --filter @wgms/gift-service --filter @wgms/collection-service --filter @wgms/audit-service --filter @wgms/observability run test --runInBand` passed (exit 0). Hosted CI for `904ec0a` pending.
@@ -1128,7 +1128,9 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 - [ ] **WG-S8-01 — Implement Reporting projection schemas and inbox/checkpoints**
   - Priority: P1; dependencies: sprint prerequisites.
   - Acceptance/evidence: For AT-09, duplicate delivery changes the Reporting projection only once. Test out-of-order delivery and document projection rebuild.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-01-reporting-projections` from `e9915f7`. FR-03/16/22, AC-M03/16/22, AT-09, D06/08/09, ADR-001/003. Additive Reporting migration `20261218010000_reporting_projections`. See [rebuild procedure](WG-S8-01-rebuild.md). Reuses three local workspace packages. No external version changes, new access grants or public API.
+  - Windows, Node 26.3.1, pnpm 12.28.0. Offline install attempts exited 1 due to missing registry metadata. `pnpm.cmd install --frozen-lockfile --prefer-offline` passed. Prisma 6.19.3 format, migration diff and generate passed. `pnpm.cmd --filter @wgms/reporting-service...` with `run build` and `pnpm.cmd --filter @wgms/reporting-service` with `run lint`, `run typecheck`, `run test --runInBand` passed (14 tests, 2 suites).
+  - Disposable PostgreSQL 16 and RabbitMQ 3 on loopback. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s7-05.mjs` and [`node infra/postgres/verify-s8-01.mjs`](../infra/postgres/verify-s8-01.mjs) passed (exit 0). Tested duplicate and older messages, rollback, conflicting wedding scope, archived guest ordering and broker delivery. Synthetic snapshots only. Guest relay, full Guest dimensions and historical backfill remain unavailable. Hosted CI and owner review pending. WG-S8-02 follows acceptance.
 
 - [ ] **WG-S8-02 — Implement report summaries, filters and freshness**
   - Priority: P1; dependencies: WG-S8-01.
@@ -2573,7 +2575,7 @@ All rows are pending. Record actual result, environment, artifact, evidence and 
 - [ ] AT-06 — Mixed KHR/USD, pending and physical gifts — Separate exact verified totals; no estimates included. — Result: WG-S5-08 local ledger pass. S5 accepted on 2026-12-15. S8 reporting reconciliation pending.
 - [x] AT-07 — Verified correction requested then approved — Old value until approval; new value counted once; history preserved. — Result: Passed locally 2026-12-18 under WG-S7-07. USD 7.25 until approval, then USD 8.10 once with original revision retained. Accepted locally.
 - [ ] AT-08 — Notification provider unavailable — Gift stays committed; failure visible and retry scheduled per policy. — Result: Not run; evidence TBD.
-- [ ] AT-09 — Duplicate domain event delivered — Reporting and notification effects deduplicated. — Result: Reporting due in S8 and Notification in S9 per 2026-12-18 approval. Both required before release.
+- [ ] AT-09 — Duplicate domain event delivered — Reporting and notification effects deduplicated. — Result: Reporting duplicate delivery passed locally under WG-S8-01. Notification evidence due in S9. Both required before release.
 - [ ] AT-10 — CSV contains invalid rows and formula text — Row errors identified; export safely escaped; approved import policy applied. — Result: Local pass for CSV preview, `D10` `PARTIAL_SUCCESS` / `ALL_OR_NOTHING` import policies, `/errors` inspection, and `sanitizeSpreadsheetCell` CSV export neutralization on 2026-12-14 (`WG-S4-04`–`07`). Review and later sprint coverage pending.
 - [ ] AT-11 — Revoked RSVP reference used — Denied; no unrelated guest information disclosed. Conditional on external RSVP approval. — Result: Not run; evidence TBD.
 - [ ] AT-12 — Signed file URL expires — Access fails; new URL requires authorization. — Result: Not run; evidence TBD.
@@ -2633,7 +2635,7 @@ Story-level done: approved acceptance criteria met; reviewed code merged through
 - [x] G0: Approved 2026-12-10 by Dim Sareach (`WG-S0-01`–`WG-S0-08`, `WG-S0-01-readiness.md`, `WG-S0-06-provider-compatibility.md`, `ADR-001`, `ADR-002`, `ADR-003`, §9.1).
 - [x] G1: Approved 2026-12-11 by Dim Sareach (`WG-S2-01`–`WG-S2-11`, `D03`, `D04`, `verify-s2-01`–`verify-s2-10`, RabbitMQ audit outbox/inbox, and workspace CI checks).
 - [x] G2 approved 2026-12-14 by Dim Sareach (Product and QA). See WG-S4-08 and supporting WG-S3-06/07 and WG-S4-07 results.
-- [ ] G3 review evidence recorded under WG-S7-08. Product, Technical and QA sign-off pending.
+- [x] G3 approved 2026-12-18 by Dim Sareach for Product, Technical and QA. See WG-S7-08.
 - [ ] G4: approval and evidence reference TBD.
 - [ ] G5: approval and evidence reference TBD.
 - [ ] G6: approval and evidence reference TBD.
@@ -2708,6 +2710,6 @@ Before coding, read the five documents under Docs and the [root engineering guid
 
 ## 11. Status and approval
 
-Sprints 0 through 6 are accepted locally. G0 was approved on 2026-12-10, G1 on 2026-12-11 and G2 on 2026-12-14. Gates `G3`–`G7` remain open.
+Sprints 0 through 7 are accepted locally. G0 was approved on 2026-12-10, G1 on 2026-12-11 and G2 on 2026-12-14. G3 was approved on 2026-12-18. Gates `G4`–`G7` remain open.
 
 Sprint 3 began after G1 approval. SareachGenZ merged WG-S3-01 at `2b11a1d` after [CI passed](https://github.com/SareachGenZ/MSGM/actions/runs/49144374214). The project owner accepted WG-S1-08 on 2026-12-14, closing Sprint 1 with all nine tasks Done.

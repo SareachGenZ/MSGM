@@ -15,3 +15,45 @@ model InboxEvent {
 
   @@id([consumer, eventId])
 }
+
+model ProjectionCheckpoint {
+  consumer  String
+  partition String
+  eventId   String   @db.Uuid
+  position  Int
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@id([consumer, partition])
+  @@index([eventId, updatedAt])
+}
+
+model GiftProjection {
+  giftId               String   @id @db.Uuid
+  eventId              String   @db.Uuid
+  aggregateVersion     Int
+  status               String
+  type                 String
+  categoryId           String?  @db.Uuid
+  categoryNameSnapshot String?
+  effectiveAmount      Decimal? @db.Decimal
+  currency             String?
+  estimateAmount       Decimal? @db.Decimal
+  estimateCurrency     String?
+  guestId              String   @db.Uuid
+  collectorId          String   @db.Uuid
+  collectedAt          DateTime @db.Timestamptz(3)
+
+  @@index([eventId, status, currency])
+  @@index([eventId, collectedAt])
+}
+
+model GuestProjection {
+  guestId          String  @id @db.Uuid
+  eventId          String  @db.Uuid
+  categoryId       String? @db.Uuid
+  attendanceStatus String?
+  archived         Boolean
+  aggregateVersion Int
+
+  @@index([eventId, categoryId])
+}

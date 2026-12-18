@@ -220,9 +220,9 @@ Use `giftRequestForCurrencies(allowedCurrencies)` from `@wgms/validation` with c
 
 | Model | Fields (in addition to common fields) | Constraints / indexes |
 |---|---|---|
-| GiftProjection | giftId UQ, eventId, aggregateVersion, status, categoryId, categoryNameSnapshot, effectiveAmount, currency, estimateAmount, estimateCurrency, guestId, collectedAt, collectorId | IDX event/status/currency; upsert only newer version; **D09:** snapshot dimensions at generation |
-| GuestProjection | guestId UQ, eventId, categoryId, attendanceStatus, aggregateVersion | IDX event/category |
-| ProjectionCheckpoint | consumer, partition, position, updatedAt | UQ consumer/partition |
+| GiftProjection | giftId UQ, eventId, aggregateVersion, status, type, categoryId, categoryNameSnapshot, effectiveAmount, currency, estimateAmount, estimateCurrency, guestId, collectedAt, collectorId | IDX event/status/currency; upsert only newer version; **D09:** snapshot dimensions at generation |
+| GuestProjection | guestId UQ, eventId, categoryId, attendanceStatus, archived, aggregateVersion | IDX event/category |
+| ProjectionCheckpoint | consumer, partition, eventId, position, updatedAt | UQ consumer/partition |
 | ReportJob | eventId, requestedBy, filtersJson, status, snapshotAt, fileId, errorCode | IDX event/createdAt |
 | ReportSnapshot | jobId UQ, totalsJson, sourceWatermark, generatedAt | immutable snapshot; totals as strings |
 
@@ -602,6 +602,8 @@ Validate current scope and state, canonicalize validated payload and hash it. Be
 Cross-service event closure, assignment revocation and guest archival races need explicit semantics: current authorization and lifecycle checks are admission decisions, not distributed atomic transactions. **D07 (approved 2026-12-10):** Retain active authorized collection session and assignment for S5 submission; closing protocol blocks new admissions, drains accepted operations and reconciles before final archive with an authoritative per-event write gate in Gift; default event timezone is `Asia/Phnom_Penh` and event owner or delegated event admin may reopen/cancel with audit reason. **D08 (approved 2026-12-10):** Keep Gift-owned atomic writes, exact decimal strings, one effective approved revision, transactional outbox, and prior approved value intact until replacement commits; **KHR uses 0 decimals (max `400,000,000 KHR`), USD uses 2 decimals (max `100,000.00 USD`), and self-review is denied (no exception)**. Design and test exact race handling before production; do not claim cross-database atomicity.
 
 ### 8.2 Reporting calculation
+
+WG-S8-01 uses the existing Reporting inbox and the durable queue `wgms.reporting.events` when `BROKER_URL` is set. Each checkpoint tracks the highest applied aggregate version for one gift or guest. Its eventId identifies the wedding. Inbox eventId identifies the message. Checkpoint time alone cannot establish completeness. See [projection rebuild and recovery](WG-S8-01-rebuild.md).
 
 Verified cash total for event/currency = sum of effective approved cash revisions only. Pending/rejected unapproved submissions separately counted. Physical estimates separately grouped by currency, unknown count displayed. Example: USD 100 + USD 50, KHR 200000, pending USD 20, physical estimate USD 30 gives verified USD 150 and KHR 200000. Approve correction from USD 50 to USD 60: USD 160; original history unchanged. Use PostgreSQL numeric aggregation and decimal library operations, not floats. Preserve currency and formatting through CSV/XLSX/PDF. For Excel, ensure exact values beyond spreadsheet numeric precision are exported as text. No implicit conversion.
 

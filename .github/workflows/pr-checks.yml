@@ -65,8 +65,11 @@ jobs:
           source apps/gift-service/.env.runtime.local
           source apps/collection-service/.env.runtime.local
           source apps/audit-service/.env.runtime.local
+          source apps/reporting-service/.env.runtime.local
+          pnpm --filter "@wgms/reporting-service..." run build
           pnpm --filter "@wgms/gift-service..." --filter "@wgms/collection-service..." --filter "@wgms/audit-service..." run build
           WGMS_TEST_BROKER_URL="amqp://wgms_local:$LOCAL_RABBITMQ_PASSWORD@127.0.0.1:5672" WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" WGMS_TEST_AUDIT_URL="$AUDIT_DATABASE_URL" node infra/postgres/verify-s7-05.mjs
+          WGMS_TEST_BROKER_URL="amqp://wgms_local:$LOCAL_RABBITMQ_PASSWORD@127.0.0.1:5672" WGMS_TEST_REPORTING_URL="$REPORTING_DATABASE_URL" node infra/postgres/verify-s8-01.mjs
           WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" node infra/postgres/verify-s5-01.mjs
           WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" node infra/postgres/verify-s5-03.mjs
           WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" node infra/postgres/verify-s5-07.mjs

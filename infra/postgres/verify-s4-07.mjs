@@ -345,6 +345,24 @@ async function main() {
         if (name === "reporting") reportingOrigin = origin;
       }
     }
+    let invitationOrigin;
+    if (process.env.WGMS_TEST_INVITATION_URL) {
+      const port = await reservePort();
+      const cwd = resolve("apps/invitation-service");
+      const proc = startProcess("invitation", cwd, [resolve(cwd, "dist/main.js")], {
+        NODE_ENV: "production",
+        HOST: "127.0.0.1",
+        PORT: String(port),
+        INTERNAL_SERVICE_TOKEN: internalToken,
+        USER_SERVICE_ORIGIN: userOrigin,
+        EVENT_SERVICE_ORIGIN: eventOrigin,
+        GUEST_SERVICE_ORIGIN: guestOrigin,
+        INVITATION_DATABASE_URL: requireRuntimeUrl("invitation"),
+      });
+      spawned.push(proc);
+      invitationOrigin = "http://127.0.0.1:" + port;
+      await waitForReady(proc, invitationOrigin + "/health/ready");
+    }
     const gatewayProc = startProcess(
       "gateway",
       resolve(process.cwd(), "apps/gateway"),
@@ -360,6 +378,7 @@ async function main() {
         EVENT_SERVICE_ORIGIN: eventOrigin,
         GUEST_SERVICE_ORIGIN: guestOrigin,
         GIFT_SERVICE_ORIGIN: giftOrigin,
+        INVITATION_SERVICE_ORIGIN: invitationOrigin,
         REPORTING_SERVICE_ORIGIN: reportingOrigin,
         COLLECTION_SERVICE_ORIGIN: collectionOrigin,
         JWKS_URL: `${authOrigin}/.well-known/jwks.json`,
@@ -499,12 +518,26 @@ async function main() {
     assert.equal(importRes.status, 201);
     assert.equal(importRes.json.data.status, "PARTIAL_SUCCESS");
 
-    await api(tok.ownerB, "POST", `/events/${evB}/guests`, {
+    const betaGuest = await api(tok.ownerB, "POST", `/events/${evB}/guests`, {
       name: "Confidential Beta Guest",
       categoryId: catBeta.id,
       email: "beta@example.test",
     });
 
+    if (invitationOrigin) {
+      const { verifyInvitations } = await import("./verify-s9-01.mjs");
+      await verifyInvitations({
+        api,
+        tok,
+        eventId: evA,
+        other: evB,
+        guestId: g1.id,
+        foreign: betaGuest.json.data.id,
+        actorId: ids.ownerA,
+        origin: invitationOrigin,
+        url: requireRuntimeUrl("invitation"),
+      });
+    }
     // 2. Unauthenticated web SSR routes redirect to /login and BFF rejects with 401
     for (const protectedPath of [
       `/events/${evA}/guests`,

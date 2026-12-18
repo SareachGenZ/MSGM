@@ -503,6 +503,28 @@ One PostgreSQL statement sums only the effective revision of each verified cash 
 
 Report export accepts format CSV/XLSX/PDF, report type, filters, date range and timezone; returns 202 and job ID. Job states QUEUED/RUNNING/SUCCEEDED/FAILED/EXPIRED. Download requires fresh authorization and an unexpired artifact. Import accepts validated fileId and policy, returns job ID and row outcome summary. File upload intent accepts owner type/id, size, MIME and checksum; returns short-lived signed upload URL and file ID. Complete verifies object metadata, validates content and releases only safe files. Where upload occurs before gift creation, use a scoped temporary upload intent and bind it on gift submission; expire abandoned objects.
 
+### 6.5 Invitation records and delivery (WG-S9-01)
+
+All routes below use `/api/v1/events/{eventId}/invitations`. Gateway and Invitation independently check current event membership and `invitations.manage`. Invitation verifies the event with Event Service and checks Guest Service for a matching unarchived guest on creation, edits, rotation and queueing. Archived and cancelled events are read-only. Cancellation remains possible after guest archival or reference expiry.
+
+| Method and suffix | Accepted inputs | Result |
+|---|---|---|
+| GET collection | Optional guestId and after UUIDs | Newest first by createdAt and id, 25 rows, meta.nextCursor |
+| GET /{id} | None | Record and latest delivery attempt |
+| POST collection | guestId, optional expiresAt in UTC or null | 201 draft, one-time reference and QR |
+| PATCH /{id} | expectedVersion, expiresAt in UTC or null | Change expiry while valid |
+| POST /{id}/rotate-reference | expectedVersion | Replace the reference, withdraw queued work and return to draft |
+| POST /{id}/cancel | expectedVersion | Revoke and cancel queued work |
+| POST /{id}/send or /resend | expectedVersion, channel EMAIL | Create a queued attempt from draft or retry after a previous outcome |
+
+Every mutation requires a UUID Idempotency-Key. Example send body `{"expectedVersion":1,"channel":"EMAIL"}`. Successful commands return 200 except creation. Responses contain data and correlationId. Write receipts contain id and version. A retry with the same actor, wedding, key and input returns the original receipt with replayed=true. Different input, a stale version, invalid transition or archived guest returns 409. Invalid request shape returns 400, invalid expiry 422, invalid identity 401, denied grants 403, missing scoped records 404 and dependency failure 503.
+
+Only first issuance or rotation returns reference and qrRows. Render the 29 binary strings with black ones, white zeros and a four-module white margin. The QR encodes a 32-byte random base64url reference, with no guest data, URL or login capability. Store only its SHA-256 digest. If the first response is lost, recover the receipt with the same key and rotate with a new key. The internal resolver rejects expired, superseded, cross-event and revoked references. No public resolver or external RSVP route is enabled under D11.
+
+Each command and trusted delivery outcome writes an outbox event transactionally. Attempts progress from QUEUED to SENT, DELIVERED and VIEWED. QUEUED or SENT may fail. Failed attempts remain visible in storage after resend. Late results cannot update a superseded attempt. Only the trusted processing method records outcomes. No provider is called in WG-S9-01. WG-S9-05/06 must validate delivery prerequisites before dispatch. Delivery never sets attendance or acceptance (D15).
+
+Apply `20261218160000_invitations` once with invitation_migrator. The migration adds empty tables and indexes without modifying existing records. Generate the Prisma client and deploy Invitation with its own database, INTERNAL_SERVICE_TOKEN and User, Guest and Event service origins. Set INVITATION_SERVICE_ORIGIN in Gateway last. Roll back Gateway first, then Invitation, retaining the new tables and attempt history.
+
 ## 7. Authentication and authorization design
 
 ```mermaid

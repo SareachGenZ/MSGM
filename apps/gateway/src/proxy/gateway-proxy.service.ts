@@ -39,6 +39,7 @@ interface RoutePolicy {
     | "guest"
     | "gift"
     | "collection"
+    | "invitation"
     | "reporting"
     | "unimplemented";
 }
@@ -303,6 +304,18 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
         upstream: "reporting",
       };
     }
+    if (
+      (subPath === "/invitations" && ["GET", "POST"].includes(upperMethod)) ||
+      (["GET", "PATCH"].includes(upperMethod) && /^\/invitations\/[a-f0-9-]{36}$/i.test(subPath)) ||
+      (upperMethod === "POST" &&
+        /^\/invitations\/[a-f0-9-]{36}\/(send|resend|cancel|rotate-reference)$/i.test(subPath))
+    )
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "invitations.manage",
+        upstream: "invitation",
+      };
     if (upperMethod === "GET" && subPath === "/dashboard")
       return {
         scope: "EVENT",
@@ -548,6 +561,7 @@ export class GatewayProxyService {
       event: [this.env.EVENT_SERVICE_ORIGIN, "Event"],
       guest: [this.env.GUEST_SERVICE_ORIGIN, "Guest"],
       audit: [this.env.AUDIT_SERVICE_ORIGIN, "Audit"],
+      invitation: [this.env.INVITATION_SERVICE_ORIGIN, "Invitation"],
       reporting: [this.env.REPORTING_SERVICE_ORIGIN, "Reporting"],
       collection: [this.env.COLLECTION_SERVICE_ORIGIN, "Collection"],
       gift: [this.env.GIFT_SERVICE_ORIGIN, "Gift"],

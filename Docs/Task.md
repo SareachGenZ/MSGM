@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 7 are accepted locally. Gates `G0` through `G3` are approved. Sprint 8 is active with WG-S8-07 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 8 are accepted locally. Gates `G0` through `G3` are approved. Sprint 9 is active with WG-S9-01 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -1167,14 +1167,14 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - Windows, Node 26.3.1, pnpm 12.28.0, Next 16.5.1. `pnpm.cmd --filter @wgms/web` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` passed (71 tests, 16 suites). Initial lint rejected non-null assertions in tests. Replaced them with explicit guards. Existing Node module-type warnings remain.
   - Started Docker Desktop after the engine was unavailable. Disposable PostgreSQL 16 and RabbitMQ 3, synthetic sessions, WGMS_TEST_REPORTING_URL and WGMS_TEST_CHROME. Initial Chrome run could not find daily rows. Switched to explicit view=dashboard and rebuilt. Final `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` exited 0. [Signed-in checks](../infra/postgres/verify-s8-04.mjs) cover viewer, collector, partition, no-store, 375/1600 px Chrome layout and USD/KHR selection with text values. Dim Sareach accepted `72e362f` and authorized WG-S8-07 on 2026-12-18. Hosted CI pending.
 
-- [ ] **WG-S8-07 — Run reporting, export and projection tests**
+- [x] **WG-S8-07 — Run reporting, export and projection tests**
   - Priority: P1 (release required); dependencies: WG-S8-04, WG-S8-06.
   - Acceptance/evidence: AC-M03,16,22 and AT-06,09,13,16 pass; reports reconcile to authority.
   - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-07-reporting-regression` from `72e362f`. Test fixtures and evidence only. No application, permission, dependency, migration or environment changes.
   - Windows, Node 26.3.1, pnpm 12.28.0, Next 16.5.1. `pnpm.cmd --filter @wgms/web --filter @wgms/reporting-service --filter @wgms/gateway --filter @wgms/guest-service --filter @wgms/gift-service` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (153 tests, 30 suites). Existing Node module-type warnings remain.
   - Disposable PostgreSQL 16 and RabbitMQ 3 with synthetic accounts, separate runtime roles and loopback WGMS_TEST URLs. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs`, `node infra/postgres/verify-s5-04.mjs` and `node infra/postgres/verify-s4-07.mjs` (without and with WGMS_TEST_CHROME) exited 0. AT-09 Reporting covered duplicate delivery, rollback, broker redelivery, version ordering and isolation. AT-13 denied revoked generation and download. CSV, XLSX and PDF, stale rejection, expiry and cross-event denial passed.
   - [Mixed cash regression](../infra/postgres/verify-s8-07.mjs) for AC-M03/16/22, AT-06/16. Delayed report warned before replay. Two deliveries of the wedding outbox left one verified cash gift per currency. Dashboard, filtered summary, XLSX snapshot and Gift authority agreed on KHR 41200 and USD 12.50 (USD 23.50 after Chrome correction). Pending USD 99.99 and physical estimate USD 100.00 excluded. Verified snapshot rows matched the report. Chrome passed 375/1600 px checks.
-  - Local S8 scope passed. Owner review and hosted CI pending. AT-09 notification evidence remains due in S9 per the approved split. Production artifact verification remains due in S10. G4 stays open. WG-S9-01 follows acceptance.
+  - Dim Sareach accepted `47b1820` and Sprint 8 locally on 2026-12-18 and authorized WG-S9-01. Hosted CI pending. AT-09 notification evidence remains due in S9 per the approved split. Production artifact verification remains due in S10. G4 stays open.
 
 ### S9 — Invitations, RSVP and notification delivery
 
@@ -1185,7 +1185,11 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 - [ ] **WG-S9-01 — Implement invitation records, references, QR and delivery lifecycle**
   - Priority: P1; dependencies: sprint prerequisites.
   - Acceptance/evidence: Unguessable revocable reference; delivery state separate from RSVP; guest/event validated.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-01-invitations` from `47b1820`. FR-08, AC-M08, D03/11/15, G4 prerequisite. Design section 6.5 covers Gateway and Invitation contracts, migration, deployment and rollback. Reuses private workspace @wgms/authz for role checks. No new external library or permission. Email queues only. Trusted delivery outcomes simulated in tests. No RSVP writes, public resolver, provider calls or real invitations.
+  - Windows, Node 26.3.1, pnpm 12.28.0, Prisma 6.19.3. Initial offline install failed on the store lock and uncached metadata. `pnpm.cmd --filter @wgms/invitation-service install --ignore-scripts --frozen-lockfile` passed after registry checks. `pnpm.cmd --filter @wgms/invitation-service run db:generate` and `pnpm.cmd --filter @wgms/invitation-service --filter @wgms/gateway` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (27 tests, 5 suites).
+  - Initial fixed-mask QR test had an OpenCV decode miss. After selecting among eight masks, 50 random matrices matched Python qrcode byte mode 3-L and decoded with OpenCV 4.11 at one of three scales. A deterministic mask 4 fixture is in reference.spec.ts.
+  - Two disposable PostgreSQL 16 and RabbitMQ 3 runs with synthetic users and service-specific loopback roles. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with WGMS_TEST_INVITATION_URL exited 0. [Invitation checks](../infra/postgres/verify-s9-01.mjs) cover scope, role denials, concurrent idempotency, stale writes, reference rotation, expiry, failure, resend, late outcomes, outbox and cancellation. Final run included Gift, Collection and Reporting. PR workflow updated. Hosted CI and owner review pending. WG-S9-02 follows acceptance.
+  - Docker registry reset on first build and a separate base-image probe failed to pull. Retry revealed an OpenSSL detection warning. Added OpenSSL and CA certificates to the shared Node 22 image. Final `docker build -f apps/invitation-service/Dockerfile -t wgms-invitation:s901-local .` exited 0. `docker run --rm -i --network none wgms-invitation:s901-local node --input-type=module` with local module imports and a deliberately unreachable loopback address exited 0 after Prisma returned the expected P1001. Database integration was exercised by the host processes above.
 
 - [ ] **WG-S9-02 — Implement staff-managed RSVP and history**
   - Priority: P1; dependencies: WG-S9-01.

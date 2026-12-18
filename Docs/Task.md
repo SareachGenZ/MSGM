@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 8 are accepted locally. Gates `G0` through `G3` are approved. Sprint 9 is active with WG-S9-01 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 8 are accepted locally. Gates `G0` through `G3` are approved. Sprint 9 is active with WG-S9-02 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -1182,19 +1182,22 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 **Inherited traceability:** FR-08,09,17; AC-M08,09,17
 **Sprint prerequisites:** WG-S4-08, WG-S8-07
 
-- [ ] **WG-S9-01 — Implement invitation records, references, QR and delivery lifecycle**
+- [x] **WG-S9-01 — Implement invitation records, references, QR and delivery lifecycle**
   - Priority: P1; dependencies: sprint prerequisites.
   - Acceptance/evidence: Unguessable revocable reference; delivery state separate from RSVP; guest/event validated.
   - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-01-invitations` from `47b1820`. FR-08, AC-M08, D03/11/15, G4 prerequisite. Design section 6.5 covers Gateway and Invitation contracts, migration, deployment and rollback. Reuses private workspace @wgms/authz for role checks. No new external library or permission. Email queues only. Trusted delivery outcomes simulated in tests. No RSVP writes, public resolver, provider calls or real invitations.
   - Windows, Node 26.3.1, pnpm 12.28.0, Prisma 6.19.3. Initial offline install failed on the store lock and uncached metadata. `pnpm.cmd --filter @wgms/invitation-service install --ignore-scripts --frozen-lockfile` passed after registry checks. `pnpm.cmd --filter @wgms/invitation-service run db:generate` and `pnpm.cmd --filter @wgms/invitation-service --filter @wgms/gateway` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (27 tests, 5 suites).
   - Initial fixed-mask QR test had an OpenCV decode miss. After selecting among eight masks, 50 random matrices matched Python qrcode byte mode 3-L and decoded with OpenCV 4.11 at one of three scales. A deterministic mask 4 fixture is in reference.spec.ts.
-  - Two disposable PostgreSQL 16 and RabbitMQ 3 runs with synthetic users and service-specific loopback roles. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with WGMS_TEST_INVITATION_URL exited 0. [Invitation checks](../infra/postgres/verify-s9-01.mjs) cover scope, role denials, concurrent idempotency, stale writes, reference rotation, expiry, failure, resend, late outcomes, outbox and cancellation. Final run included Gift, Collection and Reporting. PR workflow updated. Hosted CI and owner review pending. WG-S9-02 follows acceptance.
+  - Two disposable PostgreSQL 16 and RabbitMQ 3 runs with synthetic users and service-specific loopback roles. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with WGMS_TEST_INVITATION_URL exited 0. [Invitation checks](../infra/postgres/verify-s9-01.mjs) cover scope, role denials, concurrent idempotency, stale writes, reference rotation, expiry, failure, resend, late outcomes, outbox and cancellation. Final run included Gift, Collection and Reporting. PR workflow updated. Dim Sareach accepted `6467399` and authorized WG-S9-02 on 2026-12-18. Hosted CI pending.
   - Docker registry reset on first build and a separate base-image probe failed to pull. Retry revealed an OpenSSL detection warning. Added OpenSSL and CA certificates to the shared Node 22 image. Final `docker build -f apps/invitation-service/Dockerfile -t wgms-invitation:s901-local .` exited 0. `docker run --rm -i --network none wgms-invitation:s901-local node --input-type=module` with local module imports and a deliberately unreachable loopback address exited 0 after Prisma returned the expected P1001. Database integration was exercised by the host processes above.
 
 - [ ] **WG-S9-02 — Implement staff-managed RSVP and history**
   - Priority: P1; dependencies: WG-S9-01.
   - Acceptance/evidence: Attendance and companion counts validated; authorized updates audited.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-02-staff-rsvp` from `6467399`. FR-09, AC-M09, D03/11/15/16. Design section 6.6 documents staff routes, report filters, migration and rollback. RSVP intent remains separate from actual attendance and delivery. Uses Guest companion limits, zero companions for declines and no public RSVP. UI scheduled for WG-S9-07.
+  - Windows, Node 26.3.1, pnpm 12.28.0, Prisma 6.19.3. In Invitation, `node node_modules/prisma/build/index.js format`, `migrate diff` against the preceding schema and `generate` passed. Gateway and Invitation passed 35 tests. Review found Audit lacked the RSVP binding. Linked the existing private @wgms/observability workspace package for the relay. Offline install lacked cached metadata. `pnpm.cmd --filter @wgms/invitation-service install --ignore-scripts --frozen-lockfile` exited 0 after policy checks.
+  - Final `pnpm.cmd --filter @wgms/invitation-service --filter @wgms/audit-service --filter @wgms/gateway` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (39 tests, 8 suites). Existing no-console warning at apps/audit-service/src/replay.ts line 21.
+  - [Signed-in checks](../infra/postgres/verify-s9-02.mjs) with synthetic users, separate service roles, disposable loopback PostgreSQL 16 and RabbitMQ 3. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` exited 0. Verified write scope, pending filters, validation, concurrent retries, stale edits, restricted history, cancellation and independent delivery. Final run with WGMS_TEST_INVITATION_URL, WGMS_TEST_AUDIT_URL and WGMS_TEST_BROKER_URL verified one central audit entry per revision without private notes. Guest, Gift, Collection and Reporting regression checks passed. PR workflow updated. Hosted CI and owner review pending. WG-S9-03 follows acceptance under D11.
 
 - [ ] **WG-S9-03 — Resolve external RSVP policy and implement only if approved**
   - Priority: P1; dependencies: WG-S9-01, WG-S9-02.

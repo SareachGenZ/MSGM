@@ -525,6 +525,18 @@ Each command and trusted delivery outcome writes an outbox event transactionally
 
 Apply `20261218160000_invitations` once with invitation_migrator. The migration adds empty tables and indexes without modifying existing records. Generate the Prisma client and deploy Invitation with its own database, INTERNAL_SERVICE_TOKEN and User, Guest and Event service origins. Set INVITATION_SERVICE_ORIGIN in Gateway last. Roll back Gateway first, then Invitation, retaining the new tables and attempt history.
 
+### 6.6 Staff RSVP (WG-S9-02)
+
+Use `/api/v1/events/{eventId}/invitations/{id}/rsvp`. Gateway and Invitation check current event permissions. There is no external submission route under D11.
+
+- GET with `rsvp.read` returns the latest response, notes, version and counts. No response means PENDING, version 0 and zero attendees. GET `/history` returns up to 25 revisions newest first, with staff identity, timestamp, response, counts and notes. Use meta.nextCursor as after. Versions are strictly ordered per invitation.
+- PUT with `rsvp.write` and a UUID Idempotency-Key replaces the answer. Example `{"expectedVersion":0,"response":"ATTENDING","companionCount":2,"notes":null}`. Use the RSVP version independently of the delivery version. Notes are optional, trimmed to a maximum of 1000 characters and cleared when omitted. The receipt returns eventId, invitationId and committed version. Same-key retries with matching normalized input return the original receipt.
+- Allowed answers are ATTENDING, NOT_ATTENDING and MAYBE. D15 labels are Accepted, Declined and Maybe. Companion counts use the Guest range of 0 through 50. A decline requires zero. Only confirmed attendance counts the invited guest plus companions. Maybe preserves provisional companions. These figures express intent per invitation. They do not change actual attendance, the Guest register or delivery status.
+- For a paginated invitation report, add `?rsvp=ALL`, PENDING or an answer to the collection GET. Requires both invitations.manage and rsvp.read. This excludes revoked invitations, retains historical responses after expiry and omits notes. Without this filter the invitation list has no response fields.
+- Invalid answers return 422. Stale versions, conflicting keys, expired or revoked invitations, archived guests and read-only weddings block writes with 409. Cross-event records are concealed. Existing answers remain readable to authorized staff after cancellation.
+
+Migration `20261218170000_staff_rsvp` adds empty response and append-only history tables. Existing invitations need no backfill. Writes lock the scoped invitation and commit response, staff history and rsvp.submitted outbox event together. No notes or invitation secrets enter the event. Configure BROKER_URL and a matching AUDIT_SERVICE_QUEUE for Invitation and Audit. Without a broker, committed events remain queued. Apply the Invitation migration once, regenerate Prisma, deploy Audit and Invitation before Gateway. Roll back Gateway first and preserve the new tables.
+
 ## 7. Authentication and authorization design
 
 ```mermaid

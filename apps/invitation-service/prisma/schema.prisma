@@ -29,6 +29,7 @@ model Invitation {
   version               Int                  @default(1)
   createdAt             DateTime             @default(now()) @db.Timestamptz(3)
   deliveries            InvitationDelivery[]
+  rsvp                  Rsvp?
 
   @@unique([eventId, id])
   @@index([eventId, guestId])
@@ -80,4 +81,46 @@ model OutboxEvent {
 
   @@index([publishedAt, nextAttemptAt])
   @@index([aggregateId, aggregateVersion])
+}
+
+enum ResponseIntent {
+  ATTENDING
+  NOT_ATTENDING
+  MAYBE
+}
+
+model Rsvp {
+  id             String         @id @default(uuid()) @db.Uuid
+  eventId        String         @db.Uuid
+  invitationId   String         @unique @db.Uuid
+  invitation     Invitation     @relation(fields: [eventId, invitationId], references: [eventId, id], onUpdate: Restrict)
+  response       ResponseIntent
+  companionCount Int
+  notes          String?        @db.VarChar(1000)
+  version        Int
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+  history        RsvpHistory[]
+
+  @@unique([eventId, invitationId])
+  @@index([eventId, response])
+}
+
+model RsvpHistory {
+  id             String         @id @default(uuid()) @db.Uuid
+  eventId        String         @db.Uuid
+  invitationId   String         @db.Uuid
+  rsvp           Rsvp           @relation(fields: [eventId, invitationId], references: [eventId, invitationId], onUpdate: Restrict)
+  response       ResponseIntent
+  companionCount Int
+  notes          String?        @db.VarChar(1000)
+  version        Int
+  actorType      String         @default("STAFF")
+  actorId        String         @db.Uuid
+  key            String         @db.Uuid
+  correlationId  String         @db.Uuid
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@unique([eventId, actorId, key])
+  @@unique([eventId, invitationId, version])
+  @@index([eventId, invitationId, createdAt])
 }

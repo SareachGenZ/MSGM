@@ -86,6 +86,8 @@ export async function verifyInvitations({
     assert.equal(await service.resolve(eventId, expired.reference), null);
     await write("/" + expired.id + "/send", { expectedVersion: 1, channel: "EMAIL" }, 409);
     await write("/" + expired.id + "/cancel", { expectedVersion: 1 }, 200);
+    const { verifyRsvp } = await import("./verify-s9-02.mjs");
+    await verifyRsvp({ api, tok, base, other, guestId, ctx, write, service, cancelled: id });
     const outbox = await service.db.outboxEvent.findMany({ where: { aggregateId: id } });
     assert.equal(outbox.length, 11);
     for (const token of [reference, rotated.reference])

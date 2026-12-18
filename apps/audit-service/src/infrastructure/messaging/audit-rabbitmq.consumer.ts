@@ -16,6 +16,7 @@ const AUDIT_ROUTING_KEYS = [
   "event.#",
   "guest.#",
   "invitation.#",
+  "rsvp.submitted",
   "gift.#",
   "collection.#",
   "report.#",

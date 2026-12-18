@@ -10,6 +10,9 @@ const serviceEnvSchema = z.object({
   GUEST_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
   EVENT_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
   INTERNAL_SERVICE_TOKEN: z.string().min(32).optional(),
+  BROKER_URL: z.url({ protocol: /^amqps?$/ }).optional(),
+  AUDIT_SERVICE_QUEUE: z.string().min(1).default("wgms.audit.events"),
+  OUTBOX_RELAY_INTERVAL_MS: z.coerce.number().int().min(100).max(60000).default(1000),
   DATABASE_URL: z.string().url().optional(),
 });
 
@@ -33,6 +36,9 @@ export function parseServiceEnv(
     GUEST_SERVICE_ORIGIN: rawEnv.GUEST_SERVICE_ORIGIN || undefined,
     EVENT_SERVICE_ORIGIN: rawEnv.EVENT_SERVICE_ORIGIN || undefined,
     INTERNAL_SERVICE_TOKEN: rawEnv.INTERNAL_SERVICE_TOKEN || undefined,
+    BROKER_URL: rawEnv.BROKER_URL || undefined,
+    AUDIT_SERVICE_QUEUE: rawEnv.AUDIT_SERVICE_QUEUE || undefined,
+    OUTBOX_RELAY_INTERVAL_MS: rawEnv.OUTBOX_RELAY_INTERVAL_MS || undefined,
     DATABASE_URL: rawEnv.DATABASE_URL ?? rawEnv.INVITATION_DATABASE_URL,
   });
   if (!parsed.success) {

@@ -305,6 +305,17 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
       };
     }
     if (
+      (upperMethod === "GET" &&
+        /^\/invitations\/[a-f0-9-]{36}\/rsvp(?:\/history)?$/i.test(subPath)) ||
+      (upperMethod === "PUT" && /^\/invitations\/[a-f0-9-]{36}\/rsvp$/i.test(subPath))
+    )
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: upperMethod === "PUT" ? "rsvp.write" : "rsvp.read",
+        upstream: "invitation",
+      };
+    if (
       (subPath === "/invitations" && ["GET", "POST"].includes(upperMethod)) ||
       (["GET", "PATCH"].includes(upperMethod) && /^\/invitations\/[a-f0-9-]{36}$/i.test(subPath)) ||
       (upperMethod === "POST" &&

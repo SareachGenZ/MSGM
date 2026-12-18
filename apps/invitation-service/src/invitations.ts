@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { PrismaClient, Prisma, type DeliveryStatus } from "../generated/prisma/index.js";
+import {
+  PrismaClient,
+  Prisma,
+  type ResponseIntent,
+  type DeliveryStatus,
+} from "../generated/prisma/index.js";
 import { SERVICE_ENV_TOKEN, type ServiceEnv } from "./config/env.js";
 import { digest, newReference, qrRows } from "./reference.js";
 
@@ -71,8 +76,27 @@ export class Invitations implements OnModuleDestroy {
   async onModuleDestroy() {
     await this.db.$disconnect();
   }
-  async list(eventId: string, guestId?: string, after?: string) {
-    const where = { eventId, guestId };
+  async list(
+    eventId: string,
+    guestId?: string,
+    after?: string,
+    filter?: "ALL" | "PENDING" | ResponseIntent,
+  ) {
+    const where = {
+      eventId,
+      guestId,
+      ...(filter
+        ? {
+            revokedAt: null,
+            rsvp:
+              filter === "PENDING"
+                ? null
+                : filter === "ALL"
+                  ? undefined
+                  : { is: { response: filter } },
+          }
+        : {}),
+    };
     const cursor = after
       ? await this.db.invitation.findFirst({
           where: { ...where, id: after },
@@ -92,7 +116,10 @@ export class Invitations implements OnModuleDestroy {
             }
           : {}),
       },
-      select: fields,
+      select: {
+        ...fields,
+        rsvp: filter ? { select: { response: true, companionCount: true, version: true } } : false,
+      },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 26,
     });

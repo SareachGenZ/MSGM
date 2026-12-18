@@ -345,7 +345,30 @@ async function main() {
         if (name === "reporting") reportingOrigin = origin;
       }
     }
-    let invitationOrigin;
+    let invitationOrigin, auditOrigin;
+    const broker = process.env.WGMS_TEST_BROKER_URL;
+    const auditQueue = "wgms.audit.rsvp." + randomUUID();
+    if (broker && process.env.WGMS_TEST_INVITATION_URL) {
+      const url = new URL(broker);
+      assert.equal(url.protocol, "amqp:");
+      assert.equal(url.hostname, "127.0.0.1");
+      assert.equal(url.username, "wgms_local");
+      const port = await reservePort();
+      const cwd = resolve("apps/audit-service");
+      const proc = startProcess("audit", cwd, [resolve(cwd, "dist/main.js")], {
+        NODE_ENV: "production",
+        HOST: "127.0.0.1",
+        PORT: String(port),
+        INTERNAL_SERVICE_TOKEN: internalToken,
+        USER_SERVICE_ORIGIN: userOrigin,
+        BROKER_URL: broker,
+        AUDIT_SERVICE_QUEUE: auditQueue,
+        AUDIT_DATABASE_URL: requireRuntimeUrl("audit"),
+      });
+      spawned.push(proc);
+      auditOrigin = "http://127.0.0.1:" + port;
+      await waitForReady(proc, auditOrigin + "/health/ready");
+    }
     if (process.env.WGMS_TEST_INVITATION_URL) {
       const port = await reservePort();
       const cwd = resolve("apps/invitation-service");
@@ -357,6 +380,8 @@ async function main() {
         USER_SERVICE_ORIGIN: userOrigin,
         EVENT_SERVICE_ORIGIN: eventOrigin,
         GUEST_SERVICE_ORIGIN: guestOrigin,
+        BROKER_URL: broker ?? "",
+        AUDIT_SERVICE_QUEUE: auditQueue,
         INVITATION_DATABASE_URL: requireRuntimeUrl("invitation"),
       });
       spawned.push(proc);
@@ -378,6 +403,7 @@ async function main() {
         EVENT_SERVICE_ORIGIN: eventOrigin,
         GUEST_SERVICE_ORIGIN: guestOrigin,
         GIFT_SERVICE_ORIGIN: giftOrigin,
+        AUDIT_SERVICE_ORIGIN: auditOrigin,
         INVITATION_SERVICE_ORIGIN: invitationOrigin,
         REPORTING_SERVICE_ORIGIN: reportingOrigin,
         COLLECTION_SERVICE_ORIGIN: collectionOrigin,

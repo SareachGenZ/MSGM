@@ -4,6 +4,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Req,
   Param,
   Inject,
@@ -15,6 +16,7 @@ import { fetchAuthoritativePermissions, verifyInternalServiceBearer } from "@wgm
 import { z } from "zod";
 import { SERVICE_ENV_TOKEN, type ServiceEnv } from "./config/env.js";
 import { Invitations, Failure } from "./invitations.js";
+import { attendance, currentResponse, responseHistory, submitResponse } from "./rsvp.js";
 type Request = { headers: Record<string, string | undefined>; body: unknown; query: unknown };
 const uuid = z.uuid().toLowerCase();
 const expiry = z.iso.datetime().nullable();
@@ -67,10 +69,34 @@ export class InvitationController {
   ) {
     return this.handle(req, event, actions.safeParse(action).data ?? "invalid", id);
   }
+  @Get(":id/rsvp")
+  @Header("Cache-Control", "private, no-store")
+  response(@Req() req: Request, @Param("eventId") event: string, @Param("id") id: string) {
+    return this.handle(req, event, "response", id);
+  }
+  @Get(":id/rsvp/history")
+  @Header("Cache-Control", "private, no-store")
+  history(@Req() req: Request, @Param("eventId") event: string, @Param("id") id: string) {
+    return this.handle(req, event, "history", id);
+  }
+  @Put(":id/rsvp")
+  @Header("Cache-Control", "private, no-store")
+  submit(@Req() req: Request, @Param("eventId") event: string, @Param("id") id: string) {
+    return this.handle(req, event, "submit", id);
+  }
   private async handle(
     req: Request,
     event: string,
-    action: "list" | "detail" | "create" | "edit" | "invalid" | z.infer<typeof actions>,
+    action:
+      | "history"
+      | "response"
+      | "submit"
+      | "list"
+      | "detail"
+      | "create"
+      | "edit"
+      | "invalid"
+      | z.infer<typeof actions>,
     rawId?: string,
   ) {
     const correlationId = uuid.safeParse(req.headers["x-correlation-id"]).data ?? randomUUID();
@@ -95,11 +121,17 @@ export class InvitationController {
         eventId,
         correlationId,
       });
+      const permission =
+        action === "submit"
+          ? "rsvp.write"
+          : action === "response" || action === "history"
+            ? "rsvp.read"
+            : "invitations.manage";
       if (
         !perms?.isActive ||
         perms.userId !== actorId ||
         !perms.hasEventAccess ||
-        !perms.eventPermissions.includes("invitations.manage")
+        !perms.eventPermissions.includes(permission)
       )
         throw new Failure(403);
       const read = async (origin: string | undefined, path: string) => {
@@ -121,18 +153,61 @@ export class InvitationController {
         })
         .safeParse(await read(events, "/staff-state")).data;
       if (!state) throw new Failure(503);
+      const validateGuest = async (guestId: string) => {
+        const guest = z
+          .object({
+            id: z.literal(guestId),
+            eventId: z.literal(eventId),
+            archivedAt: z.string().nullable(),
+          })
+          .safeParse(await read(guests, "/guests/" + guestId)).data;
+        if (!guest) throw new Failure(503);
+        if (guest.archivedAt) throw new Failure(409);
+      };
+      if (action === "history" && id) {
+        const { after } = z.strictObject({ after: uuid.optional() }).parse(req.query);
+        return {
+          ...(await responseHistory(this.invitations.db, eventId, id, after)),
+          correlationId,
+        };
+      }
       if (action === "list") {
         const q = z
-          .strictObject({ guestId: uuid.optional(), after: uuid.optional() })
+          .strictObject({
+            guestId: uuid.optional(),
+            after: uuid.optional(),
+            rsvp: z.enum(["ALL", "PENDING", "ATTENDING", "NOT_ATTENDING", "MAYBE"]).optional(),
+          })
           .parse(req.query);
-        return { ...(await this.invitations.list(eventId, q.guestId, q.after)), correlationId };
+        if (q.rsvp && !perms.eventPermissions.includes("rsvp.read")) throw new Failure(403);
+        const page = await this.invitations.list(eventId, q.guestId, q.after, q.rsvp);
+        if (!q.rsvp) return { ...page, correlationId };
+        return {
+          ...page,
+          data: page.data.map((row) => ({ ...row, rsvp: attendance(row.rsvp) })),
+          correlationId,
+        };
       }
       z.strictObject({}).parse(req.query);
+      if (action === "response" && id)
+        return { data: await currentResponse(this.invitations.db, eventId, id), correlationId };
       if (action === "detail" && id)
         return { data: await this.invitations.one(eventId, id), correlationId };
       if (action === "detail" || ["ARCHIVED", "CANCELLED"].includes(state.status))
         throw new Failure(409);
       const key = uuid.parse(req.headers["idempotency-key"]);
+      if (action === "submit" || action === "response" || action === "history") {
+        if (!id || action !== "submit") throw new Failure(404);
+        const data = await submitResponse(
+          this.invitations.db,
+          { eventId, actorId, correlationId },
+          id,
+          key,
+          req.body,
+          validateGuest,
+        );
+        return { data, correlationId };
+      }
       const input =
         action === "create"
           ? z.strictObject({ guestId: uuid, expiresAt: expiry.optional() }).parse(req.body)
@@ -144,17 +219,7 @@ export class InvitationController {
       const data = await this.invitations.execute(
         { eventId, actorId, correlationId },
         { id, key, action, ...input },
-        async (guestId) => {
-          const guest = z
-            .object({
-              id: z.literal(guestId),
-              eventId: z.literal(eventId),
-              archivedAt: z.string().nullable(),
-            })
-            .safeParse(await read(guests, "/guests/" + guestId)).data;
-          if (!guest) throw new Failure(503);
-          if (guest.archivedAt) throw new Failure(409);
-        },
+        validateGuest,
       );
       return { data, correlationId };
     } catch (error) {

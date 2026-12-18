@@ -537,6 +537,12 @@ Use `/api/v1/events/{eventId}/invitations/{id}/rsvp`. Gateway and Invitation che
 
 Migration `20261218170000_staff_rsvp` adds empty response and append-only history tables. Existing invitations need no backfill. Writes lock the scoped invitation and commit response, staff history and rsvp.submitted outbox event together. No notes or invitation secrets enter the event. Configure BROKER_URL and a matching AUDIT_SERVICE_QUEUE for Invitation and Audit. Without a broker, committed events remain queued. Apply the Invitation migration once, regenerate Prisma, deploy Audit and Invitation before Gateway. Roll back Gateway first and preserve the new tables.
 
+### 6.7 External RSVP decision (WG-S9-03)
+
+D11 retains staff-managed RSVP for this release. Invitation references and QR codes identify invitations only. They cannot authenticate guests, grant staff permissions, or authorize reading or changing an RSVP. Invitation messages must not advertise a public response link. Staff use the authenticated routes in section 6.6.
+
+AT-11 is not applicable while guest self-service is excluded. The staff access regression checks are separate evidence. If the owner later approves external access, reopen D11 and AT-11 before rollout. Specify the scope and expiry of guest credentials and verify revocation, invitation isolation and privacy before enabling any guest route.
+
 ## 7. Authentication and authorization design
 
 ```mermaid

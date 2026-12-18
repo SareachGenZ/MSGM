@@ -13,7 +13,7 @@ export async function verifyRsvp({
   cancelled,
 }) {
   const { eventId, actorId } = ctx;
-  const { id } = await write("", { guestId }, 201);
+  const { id, reference } = await write("", { guestId }, 201);
   const sibling = await write("", { guestId }, 201);
   const path = base + "/" + id + "/rsvp";
   const put = (body, key = uuid(), user = tok.ownerA, url = path) =>
@@ -61,6 +61,26 @@ export async function verifyRsvp({
   assert.equal(accepted.attendeeCount, 3);
   assert.equal(accepted.label, "Accepted");
   assert.equal(accepted.notes, draft.notes);
+
+  // D11: the QR payload identifies an invitation but confers no staff access.
+  async function assertNoGuestAccess(token, expectedVersion) {
+    const attempts = [
+      await api(token, "GET", path),
+      await api(token, "GET", path + "/history"),
+      await put({ expectedVersion, response: "NOT_ATTENDING", companionCount: 0 }, uuid(), token),
+    ];
+    for (const result of attempts) {
+      assert.equal(result.status, 401);
+      assert.equal(result.json.error.code, "UNAUTHENTICATED");
+      assert.equal(result.json.data, undefined);
+      for (const privateValue of [draft.notes, reference, guestId, sibling.id]) {
+        assert.ok(!result.text.includes(privateValue), "Private invitation data in denial");
+      }
+    }
+  }
+  await assertNoGuestAccess(null, accepted.version);
+  await assertNoGuestAccess(reference, accepted.version);
+  assert.deepEqual((await read()).data, accepted);
   assert.equal((await read(base + "/" + sibling.id + "/rsvp")).data.version, 0);
   assert.deepEqual(
     (await read(base + "?rsvp=PENDING")).data.map((i) => i.id),
@@ -133,6 +153,10 @@ export async function verifyRsvp({
     await db.$queryRaw`SELECT has_table_privilege('"RsvpHistory"', 'UPDATE') AS editable, has_table_privilege('"RsvpHistory"', 'DELETE') AS removable`;
   assert.deepEqual(rights, { editable: false, removable: false });
   await write("/" + id + "/cancel", { expectedVersion: 3 }, 200);
+  await assertNoGuestAccess(reference, latest.version);
+  console.log(
+    "PASS WG-S9-03 staff routes deny anonymous requests and both active and cancelled QR references",
+  );
   assert.equal((await put({ ...draft, expectedVersion: 3 })).status, 409);
   assert.deepEqual((await read(path + "/history")).data, history);
   console.log(

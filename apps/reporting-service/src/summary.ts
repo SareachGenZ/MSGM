@@ -132,8 +132,11 @@ export async function summarize(
         where: { eventId, consumer: "reporting-service", partition: { startsWith: "gift:" } },
         _max: { updatedAt: true },
       }),
-      db.$queryRaw<{ count: number }[]>`
-        SELECT count(*)::int AS count FROM "GiftProjection"
+      db.$queryRaw<{ count: number; usd: Prisma.Decimal | null; khr: Prisma.Decimal | null }[]>`
+        SELECT count(*)::int AS count,
+          sum("effectiveAmount") FILTER (WHERE type='CASH' AND currency='USD') AS usd,
+          sum("effectiveAmount") FILTER (WHERE type='CASH' AND currency='KHR') AS khr
+        FROM "GiftProjection"
         WHERE status='VERIFIED' AND ${Prisma.join(conditions, " AND ")}`,
       db.$queryRaw<{ digest: string }[]>`
         SELECT encode(sha256(convert_to(coalesce(string_agg(
@@ -173,6 +176,10 @@ export async function summarize(
     },
     reconciliation: { scope: "EVENT_VERIFIED_CASH", snapshotAt: authority.snapshotAt, totals },
     verifiedCount: counts[0]?.count ?? 0,
+    verifiedCash: {
+      USD: counts[0]?.usd?.toFixed(CURRENCY_POLICY.USD.decimals) ?? "0.00",
+      KHR: counts[0]?.khr?.toFixed(CURRENCY_POLICY.KHR.decimals) ?? "0",
+    },
     rows: (exporting ? rows : rows.slice(0, filters.limit)).map((r) => {
       const scale = r.currency ? CURRENCY_POLICY[r.currency].decimals : 0;
       return {

@@ -126,6 +126,10 @@ export async function checkVerificationPage(
     await evaluate('document.querySelector(".verify-layout form button[type=submit]").click()');
     await waitFor('document.body.innerText.includes("Decision committed")');
     console.log("PASS WG-S6-06 browser layout, selection and verification commit");
+    if (process.env.WGMS_TEST_REPORTING_URL) {
+      const { checkReportPage } = await import("./verify-s8-04.mjs");
+      await checkReportPage({ command, waitFor, evaluate, resize, webOrigin, evA });
+    }
     const { checkCorrectionPage } = await import("./verify-s7-06-browser.mjs");
     await checkCorrectionPage({
       command,

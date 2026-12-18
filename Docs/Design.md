@@ -640,6 +640,14 @@ The D10 development/test implementation keeps file bytes in Reporting's private 
 
 Apply Reporting migration `20261218020000_report_exports` and regenerate Prisma before starting the worker. Deploy Gift support before Reporting and Gateway. To roll back, pause export creation, stop workers and revert the applications. Preserve the additive tables, outstanding jobs, snapshots and outbox for forward recovery. Keep expiry enforcement active before resuming downloads.
 
+### 8.5 Report page and browser API (WG-S8-04)
+
+Open Reports from a wedding at `/events/{id}/reports`. The tab requires `reports.read`. Export controls additionally require `reports.export`. The page reads summary results in groups of 12 and refreshes every minute while active. It shows the check time, event timezone, most recent gift update and reconciliation warning. Click a group ID to narrow the report. Print page includes the displayed rows, applied filters and totals. An export covers all rows matching the applied filters. Export progress belongs to the current view and resets when filters change or the user leaves.
+
+The summary includes `verifiedCash.USD` and `verifiedCash.KHR` as exact strings calculated with the same filters and repeatable-read transaction as verifiedCount. These values cover all matching pages. The separate reconciliation check remains event-wide. Deploy Reporting before the updated Web client.
+
+The private Web routes under `/api/bff/reports/{eventId}` allow GET access, GET summary and the three exports operations from section 8.4. The BFF verifies the session and cache partition, checks mutation origins and forwards only approved paths and inputs. Downloads use a fresh POST through Gateway, an allowlisted file type and a temporary browser object URL. No bearer credentials or storage URLs are returned. Stale cash totals disable new export requests. Production artifact delivery remains subject to section 8.4.
+
 ## 9. Event-driven communication
 
 **Broker selection (`D06`, `ADR-003`, approved 2026-12-10):** **RabbitMQ (AMQP 0-9-1)** over private network with durable topic exchange (`wgms.domain.events`), dot-delimited routing keys (e.g., `gift.verified`, `gift.correction_approved`), publisher confirms, durable queues, and DLX/DLQ (`*.dlq`), paired with PostgreSQL `OutboxEvent` and `InboxEvent`. Redis/BullMQ is optional for background export rendering jobs only, never financial truth. Require durable at-least-once delivery, acknowledgments, retry/dead-letter policy, monitoring and replay. A development transport is not production evidence. Outbox relay leases records, publishes and marks published after broker confirmation; duplicate delivery is expected. Consumer commits inbox dedupe and mutation before acknowledging. Envelope:

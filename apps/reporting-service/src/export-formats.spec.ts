@@ -17,6 +17,7 @@ const sample: Parameters<typeof renderExport>[0] = {
     snapshotAt: generatedAt.toISOString(),
   },
   verifiedCount: 1,
+  verifiedCash: { USD: "8.10", KHR: "0" },
   nextOffset: null,
   rows: [
     {

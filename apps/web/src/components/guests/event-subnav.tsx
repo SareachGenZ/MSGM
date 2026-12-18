@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { useEventContext } from "@/components/events/query-boundary";
+import { reportAccess } from "@/lib/reports/queries";
 
 export interface EventSubnavProps {
   readonly eventId: string;
-  readonly active: "overview" | "guests" | "groups" | "gifts" | "collection" | "verification";
+  readonly active:
+    "overview" | "guests" | "groups" | "gifts" | "collection" | "verification" | "reports";
 }
 
 /**
@@ -12,6 +16,8 @@ export interface EventSubnavProps {
  */
 export function EventSubnav({ eventId, active }: EventSubnavProps) {
   const base = `/events/${encodeURIComponent(eventId)}`;
+  const { scope } = useEventContext();
+  const access = useQuery(reportAccess(scope));
   const tabs: ReadonlyArray<{
     readonly id: EventSubnavProps["active"];
     readonly label: string;
@@ -23,11 +29,17 @@ export function EventSubnav({ eventId, active }: EventSubnavProps) {
     { id: "collection", label: "Collection", href: `${base}/collection` },
     { id: "gifts", label: "Gifts", href: `${base}/gifts` },
     { id: "verification", label: "Verification", href: `${base}/verification` },
+    { id: "reports", label: "Reports", href: `${base}/reports` },
   ];
 
   return (
     <nav aria-label="Wedding sections" className="flex flex-wrap gap-2">
       {tabs.map((tab) => {
+        if (
+          tab.id === "reports" &&
+          (scope.eventId !== eventId || !access.isSuccess || !access.data.read)
+        )
+          return null;
         const isCurrent = tab.id === active;
         return (
           <Link

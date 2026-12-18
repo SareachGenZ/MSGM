@@ -310,7 +310,7 @@ async function main() {
     ]);
 
     const giftEnabled = !!process.env.WGMS_TEST_GIFT_URL;
-    let giftOrigin, collectionOrigin;
+    let giftOrigin, collectionOrigin, reportingOrigin;
     if (giftEnabled) {
       const collectionPort = await reservePort();
       const giftPort = await reservePort();
@@ -320,11 +320,15 @@ async function main() {
         HOST: "127.0.0.1",
         INTERNAL_SERVICE_TOKEN: internalToken,
       };
-      for (const name of ["collection", "gift"]) {
-        const port = name === "collection" ? collectionPort : giftPort;
+      const names = ["collection", "gift"];
+      if (process.env.WGMS_TEST_REPORTING_URL) names.push("reporting");
+      for (const name of names) {
+        const port =
+          name === "collection" ? collectionPort : name === "gift" ? giftPort : await reservePort();
         const cwd = resolve("apps/" + name + "-service");
         const proc = startProcess(name, cwd, [resolve(cwd, "dist/main.js")], {
           ...shared,
+          NODE_ENV: name === "reporting" ? "test" : shared.NODE_ENV,
           PORT: String(port),
           [name.toUpperCase() + "_DATABASE_URL"]: requireRuntimeUrl(name),
           USER_SERVICE_ORIGIN: userOrigin,
@@ -338,6 +342,7 @@ async function main() {
         await waitForReady(proc, origin + "/health/ready");
         if (name === "gift") giftOrigin = origin;
         if (name === "collection") collectionOrigin = origin;
+        if (name === "reporting") reportingOrigin = origin;
       }
     }
     const gatewayProc = startProcess(
@@ -355,6 +360,7 @@ async function main() {
         EVENT_SERVICE_ORIGIN: eventOrigin,
         GUEST_SERVICE_ORIGIN: guestOrigin,
         GIFT_SERVICE_ORIGIN: giftOrigin,
+        REPORTING_SERVICE_ORIGIN: reportingOrigin,
         COLLECTION_SERVICE_ORIGIN: collectionOrigin,
         JWKS_URL: `${authOrigin}/.well-known/jwks.json`,
         JWT_ISSUER: authOrigin,
@@ -659,6 +665,10 @@ async function main() {
         webCollector,
         evA,
       });
+    }
+    if (reportingOrigin) {
+      const { verifyReportWeb } = await import("./verify-s8-04.mjs");
+      await verifyReportWeb({ webOrigin, evA, webOwnerA, webCollector, webViewer });
     }
     // 4. Audit outbox PII safety across guest workflows
     const outboxRows = await guestPrisma.outboxEvent.findMany({ where: { eventIdScope: evA } });

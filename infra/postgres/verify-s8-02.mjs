@@ -54,6 +54,7 @@ export async function verifySummary({
   assert.equal((await read("?from=" + date + "&to=" + date + "&currency=USD")).verifiedCount, 1);
   const empty = await read("?collectorId=" + uuid());
   assert.deepEqual(empty.rows, []);
+  assert.deepEqual(empty.verifiedCash, { USD: "0.00", KHR: "0" });
   assert.ok(empty.reconciliation.totals.every((t) => t.matches));
   const item = await db.reporting.giftProjection.findFirstOrThrow({
     where: { eventId, categoryId: { not: null } },
@@ -88,6 +89,7 @@ export async function verifySummary({
   assert.equal(midnight.rows.length, 1);
   assert.equal(midnight.rows[0].dimension, "2026-01-02");
   assert.equal(midnight.rows[0].verifiedAmount, "4201");
+  assert.deepEqual(midnight.verifiedCash, { USD: "0.00", KHR: "4201" });
   assert.equal(midnight.freshness.status, "STALE");
   assert.equal(
     midnight.reconciliation.totals.find((t) => t.currency === "KHR").projectedTotal,

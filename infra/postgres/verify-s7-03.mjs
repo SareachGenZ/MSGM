@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID as uuid } from "node:crypto";
+import { verifyAuditReplay } from "./verify-s7-07.mjs";
 
 export async function verifyGiftHistory({ db, context, url, headers, token, cash, item, signIn }) {
   const { eventId, actorId } = context;
@@ -106,7 +107,7 @@ export async function verifyGiftHistory({ db, context, url, headers, token, cash
     });
     assert.equal(res.status, 202);
   }
-  for (const row of messages) await ingest(row);
+  await verifyAuditReplay(db.audit, messages, ingest);
   const approval = messages.find((r) => r.eventType === "gift.correction_approved");
   await ingest({ ...approval, eventId: uuid(), eventIdScope: uuid() });
   const scoped = audit + "?resourceType=Gift&resourceId=" + cash.id;

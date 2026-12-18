@@ -32,6 +32,28 @@ export class InternalGuestController {
     @Inject(EventStateClient) private readonly eventState: EventStateClient,
   ) {}
 
+  @Get("dashboard/counts")
+  @Header("cache-control", "private, no-store")
+  async counts(@Param("eventId") eventId: string, @Req() req: EventScopedRequest) {
+    const correlationId = z.uuid().safeParse(req.headers["x-correlation-id"]).data ?? randomUUID();
+    try {
+      await authorizeGuestEventRequest({
+        env: this.env,
+        eventState: this.eventState,
+        req,
+        eventId,
+        requiredPermission: ["dashboard.read", "guests.read"],
+        isWrite: false,
+      });
+      return {
+        data: await this.guests.dashboardCounts(eventId),
+        correlationId,
+      };
+    } catch (error) {
+      throw mapGuestHttpError(error, correlationId);
+    }
+  }
+
   @Get("report/categories")
   @Header("cache-control", "private, no-store")
   async categories(@Param("eventId") eventId: string, @Req() req: EventScopedRequest) {

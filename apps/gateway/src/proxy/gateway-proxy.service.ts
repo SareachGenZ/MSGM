@@ -303,6 +303,13 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
         upstream: "reporting",
       };
     }
+    if (upperMethod === "GET" && subPath === "/dashboard")
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "dashboard.read",
+        upstream: "reporting",
+      };
     if (upperMethod === "GET" && subPath === "/reports/summary")
       return {
         scope: "EVENT",

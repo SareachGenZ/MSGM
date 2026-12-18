@@ -56,7 +56,7 @@ export class ExportController {
   ) {}
 
   private async access(rawId: string, headers: RequestHeaders, query: unknown) {
-    const context = await this.reader.authorize(rawId, headers, true);
+    const context = await this.reader.authorize(rawId, headers, "export");
     if (!z.strictObject({}).safeParse(query).success) throw context.fail(400, "BAD_REQUEST");
     // D10 private fixture adapter only. Production requires File service integration.
     if (this.env.NODE_ENV === "production" || !this.env.DATABASE_URL) throw context.unavailable();

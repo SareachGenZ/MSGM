@@ -23,7 +23,11 @@ export class ReportReader {
     @Inject(ReportingDatabase) private readonly database: ReportingDatabase,
   ) {}
 
-  async authorize(rawId: string, headers: Record<string, string | undefined>, exporting: boolean) {
+  async authorize(
+    rawId: string,
+    headers: Record<string, string | undefined>,
+    purpose: "dashboard" | "summary" | "export",
+  ) {
     const correlationId = z.uuid().safeParse(headers["x-correlation-id"]).data ?? randomUUID();
     const fail = (status: number, code: string) =>
       new HttpException(
@@ -53,26 +57,19 @@ export class ReportReader {
       !access?.isActive ||
       access.userId !== actorId ||
       !access.hasEventAccess ||
-      !access.eventPermissions.includes("reports.read") ||
-      (exporting && !access.eventPermissions.includes("reports.export"))
+      !access.eventPermissions.includes(
+        purpose === "dashboard" ? "dashboard.read" : "reports.read",
+      ) ||
+      (purpose === "export" && !access.eventPermissions.includes("reports.export"))
     )
       throw fail(403, "FORBIDDEN");
-    return { actorId, eventId, correlationId, token, fail, unavailable };
-  }
-
-  async load(
-    context: Awaited<ReturnType<ReportReader["authorize"]>>,
-    filters: z.infer<typeof filtersSchema>,
-    exporting = false,
-  ) {
-    const { eventId, actorId, correlationId, token, fail, unavailable } = context;
     const read = async <T>(origin: string | undefined, path: string, schema: z.ZodType<T>) => {
       if (!origin) throw unavailable();
       const res = await fetch(new URL("/internal/events/" + eventId + path, origin), {
         headers: {
           authorization: "Bearer " + token,
           "x-actor-id": actorId,
-          ...(exporting ? { "x-report-watermark": "1" } : {}),
+          ...(purpose === "export" ? { "x-report-watermark": "1" } : {}),
           "x-correlation-id": correlationId,
         },
         redirect: "error",
@@ -88,6 +85,24 @@ export class ReportReader {
       if (!parsed.success) throw unavailable();
       return parsed.data.data;
     };
+    return {
+      actorId,
+      eventId,
+      correlationId,
+      token,
+      fail,
+      unavailable,
+      read,
+      permissions: access.eventPermissions,
+    };
+  }
+
+  async load(
+    context: Awaited<ReturnType<ReportReader["authorize"]>>,
+    filters: z.infer<typeof filtersSchema>,
+    exporting = false,
+  ) {
+    const { eventId, correlationId, read, unavailable } = context;
     const [authority, event, dimensions] = await Promise.all([
       read(this.env.GIFT_SERVICE_ORIGIN, "/gifts/reconciliation", authoritySchema),
       read(
@@ -136,7 +151,7 @@ export class SummaryController {
     @Headers() headers: Record<string, string | undefined>,
     @Query() query: unknown,
   ) {
-    const context = await this.reader.authorize(rawId, headers, false);
+    const context = await this.reader.authorize(rawId, headers, "summary");
     const filters = filtersSchema.safeParse(query).data;
     if (!filters) throw context.fail(400, "BAD_REQUEST");
     return this.reader.load(context, filters);

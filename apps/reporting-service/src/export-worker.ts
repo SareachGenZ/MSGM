@@ -103,7 +103,7 @@ export class ExportWorker implements OnModuleInit, OnModuleDestroy {
           "x-actor-id": job.requestedBy,
           "x-correlation-id": job.correlationId,
         },
-        true,
+        "export",
       );
       const { data } = await this.reader.load(context, filtersSchema.parse(job.filtersJson), true);
       if (data.timezone !== job.timezone) {

@@ -26,6 +26,9 @@ export async function verifySummary({
     orderBy: { aggregateVersion: "desc" },
   });
   for (const row of events) await applyProjection(db.reporting, buildOutboxWireEnvelope(row));
+  const dashboard = summary.replace("/reports/summary", "/dashboard");
+  const { verifyDashboard } = await import("./verify-s8-05.mjs");
+  await verifyDashboard({ db, dashboard, query, owner, admin, collector, eventId });
   const result = await read();
   assert.equal(result.freshness.status, "UNCONFIRMED");
   assert.ok(result.freshness.lastGiftAppliedAt);
@@ -82,6 +85,11 @@ export async function verifySummary({
       },
     ],
   });
+  await query(dashboard, admin, 403);
+  const scoped = (await query(dashboard + "?from=2026-01-02&to=2026-01-02", owner)).data.gifts;
+  assert.equal(scoped.records, 1);
+  assert.deepEqual(scoped.verifiedCash, { USD: "0.00", KHR: "4201" });
+  assert.deepEqual(scoped.trend[0].verifiedCash, scoped.verifiedCash);
   const midnight = await read(
     "?groupBy=date&from=2026-01-02&to=2026-01-02&collectorId=" + collectorId,
   );

@@ -84,4 +84,34 @@ describe("@wgms/api-client", () => {
       expect(apiError.correlationId).toBe("corr-409");
     }
   });
+
+  it("returns GiftDecisionReceipt on 200 decision commit", async () => {
+    const receipt = {
+      eventId: "event-1",
+      giftId: "gift-1",
+      commandId: "55555555-5555-4555-8555-555555555555",
+      version: 2,
+      status: "VERIFIED",
+      decidedAt: "2026-12-15T04:00:00Z",
+    };
+    const mockFetch: typeof fetch = async () =>
+      new Response(JSON.stringify({ data: receipt, correlationId: "corr-200" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+
+    const client = new WgmsApiClient({
+      baseUrl: "http://127.0.0.1:4000",
+      fetchImpl: mockFetch,
+    });
+
+    const result = await client.decideGift(
+      "event-1",
+      "gift-1",
+      { expectedVersion: 1, decision: "VERIFY", reason: null },
+      "44444444-4444-4444-8444-444444444444",
+    );
+
+    expect(result.data).toEqual(receipt);
+  });
 });

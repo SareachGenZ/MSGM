@@ -44,6 +44,7 @@ export class AuditRabbitMqConsumer implements OnModuleInit, OnModuleDestroy {
       brokerUrl: this.env.BROKER_URL,
       queueName: this.env.AUDIT_SERVICE_QUEUE,
       routingKeys: AUDIT_ROUTING_KEYS,
+      onDisconnect: () => this.logger.warn("Audit broker disconnected. Reconnecting."),
       onMessage: async (envelope) => {
         await this.auditService.recordIncomingEvent(envelope);
       },

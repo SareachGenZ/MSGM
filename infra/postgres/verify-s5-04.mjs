@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { transitionEvent } from "../../apps/event-service/dist/lifecycle.js";
 import { GiftSubmission } from "../../apps/gift-service/dist/submission.js";
 import { verifyGiftApi } from "./verify-s5-05.mjs";
+import { verifyClosure } from "./verify-s6-07.mjs";
 
 const token = uuid();
 const apps = {},
@@ -31,7 +32,10 @@ async function start(name) {
 }
 
 try {
-  for (const name of ["user", "event", "guest", "collection", "gift"]) await start(name);
+  for (const name of ["user", "event", "guest", "collection", "audit", "gift"]) await start(name);
+  // Ephemeral Gift port becomes available only after Collection starts.
+  const { SERVICE_ENV_TOKEN } = await import("../../apps/collection-service/dist/config/env.js");
+  apps.collection.get(SERVICE_ENV_TOKEN).GIFT_SERVICE_ORIGIN = await apps.gift.getUrl();
   const actorId = uuid(),
     eventId = uuid(),
     ownerId = uuid();
@@ -143,13 +147,24 @@ try {
     submit({ ...draft, sessionId: second.id }, { ...context, idempotencyKey: uuid() }),
     (e) => e.getStatus?.() === 403,
   );
+  await verifyClosure({ db, app: apps.gift, actorId, roleId: role.id, draft });
   await apps.collection.close();
   delete apps.collection;
   await assert.rejects(submit(), (e) => e.getStatus?.() === 503);
-  // One internal submission plus three accepted HTTP gifts.
+  // Four submissions, four initial decisions, two resubmissions, two proposals and two decisions.
   assert.equal(await db.gift.gift.count({ where: { eventId } }), 4);
-  assert.equal(await db.gift.idempotencyRecord.count({ where: { eventId } }), 4);
-  assert.equal(await db.gift.outboxEvent.count({ where: { eventIdScope: eventId } }), 4);
+  assert.equal(
+    await db.gift.idempotencyRecord.count({ where: { eventId, operation: "gift.submit" } }),
+    4,
+  );
+  assert.equal(await db.gift.idempotencyRecord.count({ where: { eventId } }), 14);
+  assert.equal(
+    await db.gift.outboxEvent.count({
+      where: { eventIdScope: eventId, eventType: "gift.submitted" },
+    }),
+    4,
+  );
+  assert.equal(await db.gift.outboxEvent.count({ where: { eventIdScope: eventId } }), 14);
   console.log("PASS WG-S5-04 five-service admission, isolation, revocation, closure and outage");
 } finally {
   await Promise.all(Object.values(apps).map((app) => app.close()));

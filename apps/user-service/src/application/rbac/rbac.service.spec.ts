@@ -65,6 +65,7 @@ class InMemoryRbacStore implements RbacStorePort {
       { code: "events.transition", scope: "EVENT" },
       { code: "staff.manage", scope: "EVENT" },
       { code: "gifts.read", scope: "EVENT" },
+      { code: "gifts.history", scope: "EVENT" },
       { code: "gifts.submit", scope: "EVENT" },
       { code: "gifts.verify", scope: "EVENT" },
     ];
@@ -315,6 +316,16 @@ class InMemoryRbacStore implements RbacStorePort {
     throw new AssignmentNotFoundError();
   }
 
+  async eligibleCollectors(eventId: string) {
+    const ids = new Set(
+      (await this.listEventAssignments(eventId))
+        .filter((a) => a.status === "ACTIVE" && a.rolePermissions.includes("gifts.submit"))
+        .map((a) => a.userId),
+    );
+    return [...ids]
+      .filter((id) => this.users.get(id)?.status === "ACTIVE")
+      .map((id) => ({ id, displayName: id }));
+  }
   async listEventAssignments(eventId: string): Promise<readonly EventAssignmentRecord[]> {
     return Array.from(this.assignments.values()).filter((a) => a.eventId === eventId);
   }
@@ -539,6 +550,27 @@ describe("RbacService and Delegation Ceiling HTTP (WG-S2-05)", () => {
         }),
       });
       expect(crossScopeRoleRes.status).toBe(422);
+      const custom = await rbacService.createRole(platformAdminId, {
+        scope: "EVENT",
+        name: "CUSTOM_READER",
+        description: "Test reader",
+        permissionCodes: ["gifts.read"],
+      });
+      for (const [method, path, body] of [
+        [
+          "POST",
+          "/roles",
+          { scope: "EVENT", name: "PRIVATE_READER", description: "Test private reader" },
+        ],
+        ["PUT", "/roles/" + custom.id + "/permissions", { expectedVersion: custom.version }],
+      ] as const) {
+        const response = await fetch(baseUrl + path, {
+          method,
+          headers: partialHeaders,
+          body: JSON.stringify({ ...body, permissionCodes: ["gifts.history"] }),
+        });
+        expect(response.status).toBe(403);
+      }
 
       // System role permissions cannot be mutated directly (403).
       const mutateSystemRes = await fetch(`${baseUrl}/roles/${ownerRole.id}/permissions`, {

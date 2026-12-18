@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   normalizeIncomingAuditEnvelope,
   type AuditLogQueryDto,
+  type EventAuditQueryDto,
 } from "../../domain/audit/audit-entry.entity.js";
 import {
   AUDIT_STORE_PORT,
@@ -48,9 +49,12 @@ export class AuditService {
     });
   }
 
-  async queryEventAuditLogs(eventId: string, query: AuditLogQueryDto): Promise<AuditEntryPage> {
+  async queryEventAuditLogs(eventId: string, query: EventAuditQueryDto): Promise<AuditEntryPage> {
     return this.store.queryAuditEntries({
       eventId,
+      resourceId: query.resourceId,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
       actorId: query.actorId,
       action: query.action,
       resourceType: query.resourceType,

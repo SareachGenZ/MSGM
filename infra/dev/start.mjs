@@ -156,7 +156,11 @@ async function main() {
     if (service === "user") Object.assign(env, { EVENT_SERVICE_ORIGIN: origin(4003) });
     if (service === "event") Object.assign(env, internal);
     if (service === "collection")
-      Object.assign(env, { INTERNAL_SERVICE_TOKEN: internal.INTERNAL_SERVICE_TOKEN });
+      Object.assign(env, internal, {
+        EVENT_SERVICE_ORIGIN: origin(4003),
+        GIFT_SERVICE_ORIGIN: origin(4006),
+        BROKER_URL: broker.href,
+      });
     if (service === "gift")
       Object.assign(env, internal, {
         BROKER_URL: broker.href,
@@ -183,6 +187,7 @@ async function main() {
     EVENT_SERVICE_ORIGIN: origin(4003),
     GUEST_SERVICE_ORIGIN: origin(4004),
     GIFT_SERVICE_ORIGIN: origin(4006),
+    COLLECTION_SERVICE_ORIGIN: origin(4007),
     AUDIT_SERVICE_ORIGIN: origin(4011),
     JWKS_URL: origin(4001) + "/.well-known/jwks.json",
     GATEWAY_MONITOR_TOKEN: randomSecret(),

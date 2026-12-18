@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 const serviceEnvSchema = z.object({
+  USER_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  GIFT_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  EVENT_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  BROKER_URL: z.url({ protocol: /^amqps?$/ }).optional(),
+  AUDIT_SERVICE_QUEUE: z.string().min(1).default("wgms.audit.events"),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   HOST: z.string().min(1).default("0.0.0.0"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4007),
@@ -21,6 +26,11 @@ export function parseServiceEnv(
   rawEnv: Record<string, string | undefined> = process.env,
 ): ServiceEnv {
   const parsed = serviceEnvSchema.safeParse({
+    USER_SERVICE_ORIGIN: rawEnv.USER_SERVICE_ORIGIN || undefined,
+    GIFT_SERVICE_ORIGIN: rawEnv.GIFT_SERVICE_ORIGIN || undefined,
+    EVENT_SERVICE_ORIGIN: rawEnv.EVENT_SERVICE_ORIGIN || undefined,
+    BROKER_URL: rawEnv.BROKER_URL || undefined,
+    AUDIT_SERVICE_QUEUE: rawEnv.AUDIT_SERVICE_QUEUE || undefined,
     NODE_ENV: rawEnv.NODE_ENV,
     HOST: rawEnv.HOST,
     PORT: rawEnv.PORT,

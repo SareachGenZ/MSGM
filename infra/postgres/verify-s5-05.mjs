@@ -1,3 +1,7 @@
+import { verifyReviews } from "./verify-s6-02.mjs";
+import { verifySessions } from "./verify-s6-01.mjs";
+import { verifyResubmission } from "./verify-s6-04.mjs";
+import { verifyGiftHistory } from "./verify-s7-03.mjs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID as uuid, sign } from "node:crypto";
 import { createServer } from "node:http";
@@ -12,14 +16,14 @@ export async function verifyGiftApi({ db, context, draft, token }) {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const kid = uuid();
   const jwk = { ...publicKey.export({ format: "jwk" }), kid, alg: "EdDSA", use: "sig" };
-  let accessToken;
+  const sessions = new Set();
   const auth = createServer((req, res) => {
     res.setHeader("content-type", "application/json");
     if (req.url === "/.well-known/jwks.json") return res.end(JSON.stringify({ keys: [jwk] }));
     if (
       req.url === "/internal/sessions/verify" &&
       req.headers.authorization === "Bearer " + token &&
-      req.headers["x-access-token"] === accessToken
+      sessions.has(req.headers["x-access-token"])
     )
       return res.end(JSON.stringify({ data: { valid: true } }));
     res.writeHead(401).end();
@@ -36,22 +40,27 @@ export async function verifyGiftApi({ db, context, draft, token }) {
     });
     const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
     const now = Math.floor(Date.now() / 1000);
-    const { authzVersion } = await db.user.user.findUniqueOrThrow({ where: { id: actorId } });
-    const unsigned =
-      encode({ alg: "EdDSA", typ: "JWT", kid }) +
-      "." +
-      encode({
-        sub: actorId,
-        iss: issuer,
-        aud: "wgms-api",
-        iat: now - 1,
-        exp: now + 300,
-        jti: uuid(),
-        sid: uuid(),
-        authzVersion,
-      });
-    accessToken =
-      unsigned + "." + sign(null, Buffer.from(unsigned), privateKey).toString("base64url");
+    async function signIn(userId) {
+      const { authzVersion } = await db.user.user.findUniqueOrThrow({ where: { id: userId } });
+      const unsigned =
+        encode({ alg: "EdDSA", typ: "JWT", kid }) +
+        "." +
+        encode({
+          sub: userId,
+          iss: issuer,
+          aud: "wgms-api",
+          iat: now - 1,
+          exp: now + 300,
+          jti: uuid(),
+          sid: uuid(),
+          authzVersion,
+        });
+      const accessToken =
+        unsigned + "." + sign(null, Buffer.from(unsigned), privateKey).toString("base64url");
+      sessions.add(accessToken);
+      return accessToken;
+    }
+    const accessToken = await signIn(actorId);
     const require = createRequire(new URL("../../apps/gateway/package.json", import.meta.url));
     gateway = await require("@nestjs/core").NestFactory.create(AppModule, {
       logger: false,
@@ -164,6 +173,33 @@ export async function verifyGiftApi({ db, context, draft, token }) {
     assert.equal((await get("/" + estimated.id)).data.estimateAmount, "50000");
     await get("/" + uuid(), 404);
     await get("?cursor=" + uuid(), 400);
+    await verifySessions({
+      db,
+      context,
+      headers,
+      base: url.slice(0, -"/gifts".length) + "/collection-sessions",
+      token,
+    });
+    await verifyReviews({
+      db,
+      headers,
+      base: url.slice(0, -"/gifts".length),
+      actorId,
+      foreignId: cash.id,
+      token,
+    });
+    await verifyResubmission({
+      db,
+      headers,
+      context,
+      url,
+      token,
+      get,
+      cash,
+      item: unknown,
+      signIn,
+    });
+    await verifyGiftHistory({ db, context, url, headers, token, cash, item: unknown, signIn });
     console.log("PASS WG-S5-06 scoped gift list, pagination, details and assigned options");
     console.log(
       "PASS WG-S5-05 Gateway gift API, identity, cash, estimates, categories and retries",

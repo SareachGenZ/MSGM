@@ -40,7 +40,19 @@ jobs:
           export LOCAL_POSTGRES_PASSWORD="$(openssl rand -hex 32)"
           export LOCAL_RABBITMQ_PASSWORD="$(openssl rand -hex 32)"
           trap 'docker compose down --volumes' EXIT
-          docker compose up -d --wait postgres
+          # Shared runners can hit ECR Public limits. Fall back per image, keeping Compose tags.
+          images="$(docker compose config --images postgres rabbitmq)"
+          for image in $images; do
+            if docker pull "$image"; then
+              continue
+            fi
+            [[ "$image" == public.ecr.aws/docker/library/* ]] || exit 1
+            fallback="docker.io/${image#public.ecr.aws/docker/}"
+            echo "::warning::Pull failed for $image, trying $fallback"
+            docker pull "$fallback" || { sleep 10 && docker pull "$fallback"; }
+            docker tag "$fallback" "$image"
+          done
+          docker compose up -d --wait --pull never postgres rabbitmq
           pnpm run db:provision:local
           pnpm -r --if-present run db:migrate
           pnpm -r --if-present run db:generate
@@ -52,11 +64,14 @@ jobs:
           source apps/user-service/.env.runtime.local
           source apps/gift-service/.env.runtime.local
           source apps/collection-service/.env.runtime.local
-          pnpm --filter "@wgms/gift-service..." --filter "@wgms/collection-service..." run build
+          source apps/audit-service/.env.runtime.local
+          pnpm --filter "@wgms/gift-service..." --filter "@wgms/collection-service..." --filter "@wgms/audit-service..." run build
+          WGMS_TEST_BROKER_URL="amqp://wgms_local:$LOCAL_RABBITMQ_PASSWORD@127.0.0.1:5672" WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" WGMS_TEST_AUDIT_URL="$AUDIT_DATABASE_URL" node infra/postgres/verify-s7-05.mjs
           WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" node infra/postgres/verify-s5-01.mjs
           WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" node infra/postgres/verify-s5-03.mjs
           WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" node infra/postgres/verify-s5-07.mjs
-          WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" WGMS_TEST_COLLECTION_URL="$COLLECTION_DATABASE_URL" WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" WGMS_TEST_USER_URL="$USER_DATABASE_URL" WGMS_TEST_GUEST_URL="$GUEST_DATABASE_URL" node infra/postgres/verify-s5-04.mjs
+          WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" node infra/postgres/verify-s5-08.mjs
+          WGMS_TEST_AUDIT_URL="$AUDIT_DATABASE_URL" WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" WGMS_TEST_COLLECTION_URL="$COLLECTION_DATABASE_URL" WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" WGMS_TEST_USER_URL="$USER_DATABASE_URL" WGMS_TEST_GUEST_URL="$GUEST_DATABASE_URL" node infra/postgres/verify-s5-04.mjs
           WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" node infra/postgres/verify-s3-01.mjs
           WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" WGMS_TEST_USER_URL="$USER_DATABASE_URL" node infra/postgres/verify-s3-02.mjs
           WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" WGMS_TEST_USER_URL="$USER_DATABASE_URL" node infra/postgres/verify-s3-03.mjs

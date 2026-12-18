@@ -34,6 +34,17 @@ export const auditLogQuerySchema = z
 
 export type AuditLogQueryDto = z.infer<typeof auditLogQuerySchema>;
 
+export const eventAuditQuerySchema = auditLogQuerySchema
+  .safeExtend({
+    resourceId: z.string().trim().min(1).max(128).optional(),
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+  })
+  .refine(({ from, to }) => !from || !to || Date.parse(from) < Date.parse(to), {
+    message: "from must precede to",
+  });
+export type EventAuditQueryDto = z.infer<typeof eventAuditQuerySchema>;
+
 export interface PersistAuditEntryInput {
   readonly eventId: string | null;
   readonly actorId: string | null;

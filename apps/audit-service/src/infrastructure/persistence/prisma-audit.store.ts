@@ -15,15 +15,6 @@ import { AuditPrismaService } from "./prisma.service.js";
 
 const AUDIT_CONSUMER_NAME = "audit-service" as const;
 
-function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "P2002"
-  );
-}
-
 /**
  * Append-only PostgreSQL/Prisma store for AuditEntry and InboxEvent deduplication.
  */
@@ -33,37 +24,32 @@ export class PrismaAuditStore implements AuditStorePort {
 
   async recordAuditEntryIdempotently(input: PersistAuditEntryInput): Promise<RecordAuditOutcome> {
     const client = this.prisma.getClient();
-    try {
-      await client.$transaction(async (tx) => {
-        await tx.inboxEvent.create({
-          data: {
-            consumer: AUDIT_CONSUMER_NAME,
-            eventId: input.sourceEventId,
-          },
-        });
+    return client.$transaction(async (tx) => {
+      const claim = await tx.inboxEvent.createMany({
+        skipDuplicates: true,
+        data: {
+          consumer: AUDIT_CONSUMER_NAME,
+          eventId: input.sourceEventId,
+        },
+      });
+      if (!claim.count) return { persisted: false, duplicate: true };
 
-        await tx.auditEntry.create({
-          data: {
-            id: randomUUID(),
-            eventId: input.eventId,
-            actorId: input.actorId,
-            action: input.action,
-            resourceType: input.resourceType,
-            resourceId: input.resourceId,
-            safeChangeJson: input.safeChangeJson as Prisma.InputJsonValue,
-            correlationId: input.correlationId,
-            sourceEventId: input.sourceEventId,
-            occurredAt: input.occurredAt,
-          },
-        });
+      await tx.auditEntry.create({
+        data: {
+          id: randomUUID(),
+          eventId: input.eventId,
+          actorId: input.actorId,
+          action: input.action,
+          resourceType: input.resourceType,
+          resourceId: input.resourceId,
+          safeChangeJson: input.safeChangeJson as Prisma.InputJsonValue,
+          correlationId: input.correlationId,
+          sourceEventId: input.sourceEventId,
+          occurredAt: input.occurredAt,
+        },
       });
       return { persisted: true, duplicate: false };
-    } catch (error) {
-      if (isUniqueConstraintError(error)) {
-        return { persisted: false, duplicate: true };
-      }
-      throw error;
-    }
+    });
   }
 
   async queryAuditEntries(input: QueryAuditEntriesInput): Promise<AuditEntryPage> {
@@ -87,6 +73,8 @@ export class PrismaAuditStore implements AuditStorePort {
         ...(input.actorId ? { actorId: input.actorId } : {}),
         ...(input.action ? { action: input.action } : {}),
         ...(input.resourceType ? { resourceType: input.resourceType } : {}),
+        ...(input.resourceId ? { resourceId: input.resourceId } : {}),
+        ...(input.from || input.to ? { occurredAt: { gte: input.from, lt: input.to } } : {}),
         ...(cursorFilter ?? {}),
       },
       orderBy: [{ occurredAt: "desc" }, { id: "desc" }],

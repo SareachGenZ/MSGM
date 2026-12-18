@@ -21,7 +21,10 @@ import {
 } from "@wgms/authz";
 import { AuditService } from "../../application/audit/audit.service.js";
 import { SERVICE_ENV_TOKEN, type ServiceEnv } from "../../config/env.js";
-import { auditLogQuerySchema } from "../../domain/audit/audit-entry.entity.js";
+import {
+  auditLogQuerySchema,
+  eventAuditQuerySchema,
+} from "../../domain/audit/audit-entry.entity.js";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -86,7 +89,7 @@ async function authorizeAuditRead(params: {
         eventId: params.eventId,
         correlationId: params.correlationId,
       });
-      if (!snapshot || !snapshot.isActive) {
+      if (!snapshot || !snapshot.isActive || snapshot.userId !== actorId) {
         throw buildErrorException(
           401,
           "UNAUTHENTICATED",
@@ -141,6 +144,13 @@ async function authorizeAuditRead(params: {
         params.correlationId,
       );
     }
+  } else {
+    throw buildErrorException(
+      503,
+      "SERVICE_UNAVAILABLE",
+      "Authorization service unavailable",
+      params.correlationId,
+    );
   }
 
   return actorId;
@@ -209,7 +219,7 @@ export class AuditQueryController {
       eventId,
       correlationId,
     });
-    const parsed = auditLogQuerySchema.safeParse(query);
+    const parsed = eventAuditQuerySchema.safeParse(query);
     if (!parsed.success) {
       throw buildErrorException(400, "VALIDATION_ERROR", "Invalid audit log query", correlationId);
     }

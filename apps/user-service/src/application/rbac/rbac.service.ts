@@ -86,8 +86,8 @@ export class RbacService {
     const snapshot = await this.requirePlatformPermission(actorUserId, "roles.manage");
 
     if (
-      dto.scope === "PLATFORM" &&
-      !isSubsetOf(dto.permissionCodes, snapshot.platformPermissions)
+      dto.permissionCodes.includes("gifts.history") ||
+      (dto.scope === "PLATFORM" && !isSubsetOf(dto.permissionCodes, snapshot.platformPermissions))
     ) {
       throw new DelegationCeilingExceededError();
     }
@@ -150,6 +150,7 @@ export class RbacService {
     const existing = await this.store.findRoleById(roleId);
     if (!existing) throw new RoleNotFoundError();
     if (existing.isSystem) throw new SystemRoleImmutableError();
+    if (dto.permissionCodes.includes("gifts.history")) throw new DelegationCeilingExceededError();
 
     if (existing.scope === "PLATFORM") {
       if (
@@ -243,6 +244,11 @@ export class RbacService {
     });
   }
 
+  async eligibleCollectors(actorId: string, eventId: string, correlationId: string) {
+    await this.requireEventPermission(actorId, eventId, "collection.assign");
+    await this.eventState.check(eventId, false, correlationId);
+    return { eventId, staff: await this.store.eligibleCollectors(eventId) };
+  }
   async listEventAssignments(
     actorUserId: string,
     eventId: string,

@@ -4,7 +4,7 @@ import Link from "next/link";
 
 export interface EventSubnavProps {
   readonly eventId: string;
-  readonly active: "overview" | "guests" | "groups" | "gifts";
+  readonly active: "overview" | "guests" | "groups" | "gifts" | "collection" | "verification";
 }
 
 /**
@@ -20,7 +20,9 @@ export function EventSubnav({ eventId, active }: EventSubnavProps) {
     { id: "overview", label: "Overview", href: base },
     { id: "guests", label: "Guests", href: `${base}/guests` },
     { id: "groups", label: "Groups & Categories", href: `${base}/groups` },
+    { id: "collection", label: "Collection", href: `${base}/collection` },
     { id: "gifts", label: "Gifts", href: `${base}/gifts` },
+    { id: "verification", label: "Verification", href: `${base}/verification` },
   ];
 
   return (

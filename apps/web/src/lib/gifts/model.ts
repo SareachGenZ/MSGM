@@ -1,7 +1,10 @@
 import type { CreateGiftRequest, GiftSummaryDto } from "@wgms/contracts";
 import { z } from "zod";
 export type Gift = GiftSummaryDto & { categoryName?: string | null };
-export type GiftPage = { data: Gift[]; meta: { nextCursor: string | null; canSubmit: boolean } };
+export type GiftPage = {
+  data: Gift[];
+  meta: { nextCursor: string | null; canSubmit: boolean; pendingCorrectionGiftIds?: string[] };
+};
 export type Attempt = { key: string; body: CreateGiftRequest };
 export function matchesReceipt(
   value: unknown,

@@ -1,0 +1,112 @@
+.collection-view {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.collection-view h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.collection-view .desk-grid {
+  display: grid;
+  grid-template-columns: minmax(17rem, 26%) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.collection-view .desk-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  justify-content: space-between;
+  text-align: left;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.7rem;
+  cursor: pointer;
+}
+.collection-view .desk-choice[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--surface-muted);
+}
+.desk-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  border-radius: 1rem;
+  background: var(--surface-muted);
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.desk-state::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--text-muted);
+  border-radius: 50%;
+}
+.desk-state[data-state="OPEN"]::before {
+  background: #169c72;
+}
+.desk-state[data-state="CLOSED"]::before {
+  background: var(--ink);
+}
+.collection-view :is(input, select) {
+  flex: 1 1 13rem;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 0.7rem;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  padding: 0.6rem 0.8rem;
+}
+.collection-view button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.collection-view table {
+  width: 100%;
+  table-layout: fixed;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.collection-view caption {
+  text-align: left;
+  padding: 0.4rem 0;
+  color: var(--text-muted);
+}
+.collection-view tr {
+  border-bottom: 1px solid var(--rule);
+}
+.collection-view :is(td, th) {
+  padding: 0.8rem 0.15rem;
+}
+.collection-view th:first-child {
+  text-align: left;
+  width: 32%;
+}
+.collection-view thead th:last-child {
+  width: 16%;
+}
+@media (max-width: 850px) {
+  .collection-view .desk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .collection-view table {
+    font-size: 0.85rem;
+  }
+  .collection-view .wedding-section {
+    padding: 1rem;
+  }
+  .collection-view thead th:last-child {
+    width: 19%;
+  }
+}

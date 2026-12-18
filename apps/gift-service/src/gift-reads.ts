@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
@@ -8,7 +9,10 @@ import { CURRENCY_POLICY, type GiftSummaryDto, type GiftFormOptions } from "@wgm
 import { z } from "zod";
 import type { PrismaClient, GiftCurrency, Prisma } from "../generated/prisma/index.js";
 import type { ServiceEnv } from "./config/env.js";
+import { sessionSummary } from "./session-summary.js";
 import { giftAccess } from "./submission-access.js";
+import { giftHistory } from "./gift-history.js";
+import { verifiedCashSnapshot } from "./reconciliation.js";
 
 const assigned = z.object({
   actorId: z.uuid(),
@@ -22,7 +26,7 @@ const filters = z.strictObject({
 });
 const include = {
   effectiveRevision: true,
-  revisions: { where: { revisionNo: 1 } },
+  revisions: { orderBy: { revisionNo: "desc" }, take: 1 },
   category: { select: { name: true } },
 } satisfies Prisma.GiftInclude;
 function amount(value: Prisma.Decimal | null, code: GiftCurrency | null) {
@@ -58,24 +62,61 @@ export class GiftReads {
     private readonly db: PrismaClient,
     private readonly env: ServiceEnv,
   ) {}
+  async reconcile(eventId: string, actorId: string, correlationId: string) {
+    const access = await giftAccess(this.env, actorId, eventId, correlationId, "reports.read");
+    if (!access) throw new ForbiddenException();
+    if ((await access.readEvent())?.eventId !== eventId) throw new NotFoundException();
+    return { data: await verifiedCashSnapshot(this.db, eventId), correlationId };
+  }
+  history(eventId: string, giftId: string, actorId: string, correlationId: string, query: unknown) {
+    return giftHistory(this.db, this.env, eventId, giftId, actorId, correlationId, query);
+  }
+  summary(eventId: string, sessionId: string, actorId: string, correlationId: string) {
+    return sessionSummary(this.db, this.env, eventId, sessionId, actorId, correlationId);
+  }
   async read(
     eventId: string,
     actorId: string,
     correlationId: string,
     resource: string | undefined,
     query: unknown,
+    review = false,
   ) {
     const access = await giftAccess(
       this.env,
       actorId,
       eventId,
       correlationId,
-      resource === "options" ? "gifts.submit" : "gifts.read",
+      review ? "gifts.verify" : resource === "options" ? "gifts.submit" : "gifts.read",
     );
     if (!access) throw new ForbiddenException();
     const event = await access.readEvent();
     if (event?.eventId !== eventId) throw new NotFoundException();
     if (resource && !z.strictObject({}).safeParse(query).success) throw new BadRequestException();
+    if (review && (event.status === "ARCHIVED" || event.status === "CANCELLED"))
+      throw new ConflictException();
+    if (review && resource) {
+      if (!z.uuid().safeParse(resource).success) throw new NotFoundException();
+      const row = await this.db.gift.findFirst({
+        where: { eventId, id: resource },
+        select: {
+          id: true,
+          eventId: true,
+          status: true,
+          version: true,
+          collectorId: true,
+          revisions: { orderBy: { revisionNo: "desc" }, take: 1, select: { authorId: true } },
+        },
+      });
+      if (!row) throw new NotFoundException();
+      if (!row.revisions[0] || row.collectorId === actorId || row.revisions[0].authorId === actorId)
+        throw new ForbiddenException();
+      if (row.status !== "PENDING") throw new ConflictException();
+      return {
+        data: { id: row.id, eventId: row.eventId, version: row.version, status: row.status },
+        correlationId,
+      };
+    }
     if (resource === "options") {
       const active = event.status === "ACTIVE";
       const result = active
@@ -110,8 +151,15 @@ export class GiftReads {
     const parsed = filters.safeParse(query);
     if (!parsed.success) throw new BadRequestException();
     const { cursor, limit, q } = parsed.data;
-    const where = {
+    const where: Prisma.GiftWhereInput = {
       eventId,
+      ...(review
+        ? {
+            status: "PENDING" as const,
+            collectorId: { not: actorId },
+            revisions: { none: { authorId: actorId } },
+          }
+        : {}),
       reference: q ? { contains: q, mode: "insensitive" as const } : undefined,
     };
     if (
@@ -122,14 +170,27 @@ export class GiftReads {
     const rows = await this.db.gift.findMany({
       where,
       include,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy: review
+        ? [{ createdAt: "asc" }, { id: "asc" }]
+        : [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
     const more = rows.length > limit;
+    const data = rows.slice(0, limit).map(present);
+    const pending =
+      !review && access.canReadHistory && data.length
+        ? await this.db.giftCorrection.findMany({
+            where: { eventId, status: "PENDING", giftId: { in: data.map((row) => row.id) } },
+            select: { giftId: true },
+          })
+        : [];
     return {
-      data: rows.slice(0, limit).map(present),
+      data,
       meta: {
+        ...(!review && access.canReadHistory
+          ? { pendingCorrectionGiftIds: pending.map((row) => row.giftId) }
+          : {}),
         hasMore: more,
         nextCursor: more ? rows[limit - 1]?.id : null,
         canSubmit: access.canSubmit,

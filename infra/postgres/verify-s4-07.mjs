@@ -668,7 +668,7 @@ async function main() {
     }
     if (reportingOrigin) {
       const { verifyReportWeb } = await import("./verify-s8-04.mjs");
-      await verifyReportWeb({ webOrigin, evA, webOwnerA, webCollector, webViewer });
+      await verifyReportWeb({ webOrigin, evA, guestId: g1.id, webOwnerA, webCollector, webViewer });
     }
     // 4. Audit outbox PII safety across guest workflows
     const outboxRows = await guestPrisma.outboxEvent.findMany({ where: { eventIdScope: evA } });

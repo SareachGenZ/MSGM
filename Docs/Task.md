@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 7 are accepted locally. Gates `G0` through `G3` are approved. Sprint 8 is active with WG-S8-06 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 7 are accepted locally. Gates `G0` through `G3` are approved. Sprint 8 is active with WG-S8-07 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -1160,17 +1160,21 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - Windows, Node 26.3.1 and pnpm 12.28.0. `pnpm.cmd --filter @wgms/gateway --filter @wgms/guest-service --filter @wgms/reporting-service` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (65 tests in 11 suites).
   - Disposable PostgreSQL 16 and RabbitMQ 3 with synthetic data. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs` and `node infra/postgres/verify-s5-04.mjs` exited 0. [Dashboard checks](../infra/postgres/verify-s8-05.mjs) and [summary checks](../infra/postgres/verify-s8-02.mjs) cover no-store, scope, revocation, date boundaries, USD/KHR, counts and empty results. Narrower grants use a simulated authorization result with real projections. Dim Sareach accepted `e74cc20` and authorized WG-S8-06 on 2026-12-18. Hosted CI pending.
 
-- [ ] **WG-S8-06 — Build dashboard cards, charts and recent activity views**
+- [x] **WG-S8-06 — Build dashboard cards, charts and recent activity views**
   - Priority: P1; dependencies: WG-S8-05.
   - Acceptance/evidence: Accessible charts and text equivalents; no mixed-currency chart totals.
   - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-06-dashboard-ui` from `e74cc20`. FR-03, AC-M03, D03, D08. See Design section 8.7. Web dashboard and private web routes. No migration, configuration, role or dependency changes.
   - Windows, Node 26.3.1, pnpm 12.28.0, Next 16.5.1. `pnpm.cmd --filter @wgms/web` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` passed (71 tests, 16 suites). Initial lint rejected non-null assertions in tests. Replaced them with explicit guards. Existing Node module-type warnings remain.
-  - Started Docker Desktop after the engine was unavailable. Disposable PostgreSQL 16 and RabbitMQ 3, synthetic sessions, WGMS_TEST_REPORTING_URL and WGMS_TEST_CHROME. Initial Chrome run could not find daily rows. Switched to explicit view=dashboard and rebuilt. Final `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` exited 0. [Signed-in checks](../infra/postgres/verify-s8-04.mjs) cover viewer, collector, partition, no-store, 375/1600 px Chrome layout and USD/KHR selection with text values. Hosted CI and owner review pending. WG-S8-07 is next.
+  - Started Docker Desktop after the engine was unavailable. Disposable PostgreSQL 16 and RabbitMQ 3, synthetic sessions, WGMS_TEST_REPORTING_URL and WGMS_TEST_CHROME. Initial Chrome run could not find daily rows. Switched to explicit view=dashboard and rebuilt. Final `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` exited 0. [Signed-in checks](../infra/postgres/verify-s8-04.mjs) cover viewer, collector, partition, no-store, 375/1600 px Chrome layout and USD/KHR selection with text values. Dim Sareach accepted `72e362f` and authorized WG-S8-07 on 2026-12-18. Hosted CI pending.
 
 - [ ] **WG-S8-07 — Run reporting, export and projection tests**
   - Priority: P1 (release required); dependencies: WG-S8-04, WG-S8-06.
   - Acceptance/evidence: AC-M03,16,22 and AT-06,09,13,16 pass; reports reconcile to authority.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-07-reporting-regression` from `72e362f`. Test fixtures and evidence only. No application, permission, dependency, migration or environment changes.
+  - Windows, Node 26.3.1, pnpm 12.28.0, Next 16.5.1. `pnpm.cmd --filter @wgms/web --filter @wgms/reporting-service --filter @wgms/gateway --filter @wgms/guest-service --filter @wgms/gift-service` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (153 tests, 30 suites). Existing Node module-type warnings remain.
+  - Disposable PostgreSQL 16 and RabbitMQ 3 with synthetic accounts, separate runtime roles and loopback WGMS_TEST URLs. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs`, `node infra/postgres/verify-s5-04.mjs` and `node infra/postgres/verify-s4-07.mjs` (without and with WGMS_TEST_CHROME) exited 0. AT-09 Reporting covered duplicate delivery, rollback, broker redelivery, version ordering and isolation. AT-13 denied revoked generation and download. CSV, XLSX and PDF, stale rejection, expiry and cross-event denial passed.
+  - [Mixed cash regression](../infra/postgres/verify-s8-07.mjs) for AC-M03/16/22, AT-06/16. Delayed report warned before replay. Two deliveries of the wedding outbox left one verified cash gift per currency. Dashboard, filtered summary, XLSX snapshot and Gift authority agreed on KHR 41200 and USD 12.50 (USD 23.50 after Chrome correction). Pending USD 99.99 and physical estimate USD 100.00 excluded. Verified snapshot rows matched the report. Chrome passed 375/1600 px checks.
+  - Local S8 scope passed. Owner review and hosted CI pending. AT-09 notification evidence remains due in S9 per the approved split. Production artifact verification remains due in S10. G4 stays open. WG-S9-01 follows acceptance.
 
 ### S9 — Invitations, RSVP and notification delivery
 
@@ -2582,17 +2586,17 @@ All rows are pending. Record actual result, environment, artifact, evidence and 
 - [x] AT-03 — Same idempotency key, changed amount — Conflict; original unchanged. — Result: WG-S5-08 local pass. HTTP 409 and original amount retained. Accepted with WG-S5-08 on 2026-12-15.
 - [ ] AT-04 — Two reviewers act concurrently — Only one valid transition succeeds. — Result: WG-S6-03 accepted locally, one committed decision and one conflict. Sprint verification pending.
 - [ ] AT-05 — Collector tries own verification — Denied unless approved exception policy applies. — Result: WG-S6-03/04 local pass, including all three self-decisions after resubmission. Final review pending.
-- [ ] AT-06 — Mixed KHR/USD, pending and physical gifts — Separate exact verified totals; no estimates included. — Result: WG-S5-08 local ledger pass. S5 accepted on 2026-12-15. S8 reporting reconciliation pending.
+- [ ] AT-06 — Mixed KHR/USD, pending and physical gifts — Separate exact verified totals; no estimates included. — Result: WG-S5-08 local ledger pass. S5 accepted on 2026-12-15. WG-S8-07 local pass with USD 12.50 and KHR 41200. Pending cash and physical estimates excluded.
 - [x] AT-07 — Verified correction requested then approved — Old value until approval; new value counted once; history preserved. — Result: Passed locally 2026-12-18 under WG-S7-07. USD 7.25 until approval, then USD 8.10 once with original revision retained. Accepted locally.
 - [ ] AT-08 — Notification provider unavailable — Gift stays committed; failure visible and retry scheduled per policy. — Result: Not run; evidence TBD.
-- [ ] AT-09 — Duplicate domain event delivered — Reporting and notification effects deduplicated. — Result: Reporting duplicate delivery passed locally under WG-S8-01. Notification evidence due in S9. Both required before release.
+- [ ] AT-09 — Duplicate domain event delivered — Reporting and notification effects deduplicated. — Result: Reporting duplicate delivery passed locally under WG-S8-01 and WG-S8-07, including RabbitMQ replay. Notification evidence due in S9. Both required before release.
 - [ ] AT-10 — CSV contains invalid rows and formula text — Row errors identified; export safely escaped; approved import policy applied. — Result: Local pass for CSV preview, `D10` `PARTIAL_SUCCESS` / `ALL_OR_NOTHING` import policies, `/errors` inspection, and `sanitizeSpreadsheetCell` CSV export neutralization on 2026-12-14 (`WG-S4-04`–`07`). Review and later sprint coverage pending.
 - [ ] AT-11 — Revoked RSVP reference used — Denied; no unrelated guest information disclosed. Conditional on external RSVP approval. — Result: Not run; evidence TBD.
 - [ ] AT-12 — Signed file URL expires — Access fails; new URL requires authorization. — Result: Not run; evidence TBD.
-- [ ] AT-13 — Export requester loses assignment — Download authorization fails. — Result: WG-S8-03 passed locally for revocation before generation and download. S10 provider verification pending.
+- [ ] AT-13 — Export requester loses assignment — Download authorization fails. — Result: WG-S8-03 and WG-S8-07 passed locally for revocation before generation and download. S10 provider verification pending.
 - [ ] AT-14 — Archived event receives gift — Denied; audited reopening required. — Result: Not run; evidence TBD.
 - [ ] AT-15 — Account disabled during active session — Protected operations fail according to approved revocation contract. — Result: Not run; evidence TBD.
-- [ ] AT-16 — Report projection delayed — Freshness visible; authoritative reconciliation succeeds. — Result: Not run; evidence TBD.
+- [ ] AT-16 — Report projection delayed — Freshness visible; authoritative reconciliation succeeds. — Result: WG-S8-07 local pass. Delayed summary STALE, replayed summary UNCONFIRMED, export snapshot RECONCILED against Gift totals and versions.
 - [ ] AT-17 — Restore from backup — Recovery validated against approved RPO/RTO. — Result: Not run; evidence TBD.
 - [x] AT-18 — Mobile collection with interrupted network — Clear failure/retry state; no duplicate gift on resubmission. — Result: WG-S5-06 mobile browser and WG-S5-08 socket loss and web retry tests passed locally. Accepted with WG-S5-08 on 2026-12-15.
 - [ ] AT-19 — Keyboard-only critical workflow — All required actions usable with clear focus and labels. — Result: Not run; evidence TBD.

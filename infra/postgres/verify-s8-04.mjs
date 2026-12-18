@@ -19,8 +19,23 @@ async function replay(eventId) {
     await Promise.all([gift.$disconnect(), db.$disconnect()]);
   }
 }
-export async function verifyReportWeb({ webOrigin, evA, webOwnerA, webCollector, webViewer }) {
-  await replay(evA);
+export async function verifyReportWeb({
+  webOrigin,
+  evA,
+  guestId,
+  webOwnerA,
+  webCollector,
+  webViewer,
+}) {
+  const { verifyMixedCash, verifySnapshot } = await import("./verify-s8-07.mjs");
+  const expected = await verifyMixedCash({
+    webOrigin,
+    evA,
+    guestId,
+    webOwnerA,
+    webCollector,
+    replay,
+  });
   const dash = (user, partition = user.partition) =>
     fetch(webOrigin + "/api/bff/events/" + evA + "?view=dashboard", {
       headers: { cookie: user.cookie, "x-wgms-partition": partition },
@@ -30,7 +45,10 @@ export async function verifyReportWeb({ webOrigin, evA, webOwnerA, webCollector,
   const response = await dash(webViewer);
   assert.equal(response.status, 200);
   assert.match(response.headers.get("cache-control"), /no-store/);
-  assert.equal((await response.json()).eventId, evA);
+  const dashboard = await response.json();
+  assert.equal(dashboard.eventId, evA);
+  assert.deepEqual(dashboard.gifts.verifiedCash, expected);
+  assert.equal(dashboard.gifts.awaitingVerification, process.env.WGMS_TEST_CHROME ? 1 : 2);
   const call = (path, user = webOwnerA, method = "GET", body, origin = webOrigin) =>
     fetch(webOrigin + "/api/bff/reports/" + evA + "/" + path, {
       method,
@@ -51,6 +69,7 @@ export async function verifyReportWeb({ webOrigin, evA, webOwnerA, webCollector,
   assert.equal(res.status, 200);
   const { data } = await res.json();
   assert.equal(data.eventId, evA);
+  assert.deepEqual(data.verifiedCash, expected);
   const body = {
     reportType: "SUMMARY",
     timezone: data.timezone,
@@ -70,6 +89,7 @@ export async function verifyReportWeb({ webOrigin, evA, webOwnerA, webCollector,
     assert.notEqual(job.status, "FAILED", job.errorCode);
     await delay(150);
   }
+  await verifySnapshot(path.split("/")[1], data);
   assert.equal((await call(path + "/download", webViewer, "POST")).status, 403);
   const file = await call(path + "/download", webOwnerA, "POST");
   assert.equal(file.status, 200);

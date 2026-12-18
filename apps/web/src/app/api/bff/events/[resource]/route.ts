@@ -3,6 +3,7 @@ import { WgmsApiError } from "@wgms/api-client";
 import { z } from "zod";
 import { accountGateway } from "@/lib/account/gateway";
 import { getVerifiedBffSession } from "@/lib/auth/bff-session";
+import { dashboardSchema, loadWeddings } from "@/lib/events/dashboard";
 import type { Access, Summary, Wedding } from "@/lib/events/model";
 
 function reply(status: number, data?: unknown) {
@@ -14,8 +15,11 @@ function reply(status: number, data?: unknown) {
 
 export async function GET(request: Request, { params }: { params: Promise<{ resource: string }> }) {
   const { resource } = await params;
-  if (resource !== "options" && !z.uuid().safeParse(resource).success) return reply(404);
-  if (new URL(request.url).search) return reply(400);
+  if (resource !== "overview" && resource !== "options" && !z.uuid().safeParse(resource).success)
+    return reply(404);
+  const search = new URL(request.url).search;
+  const dashboard = search === "?view=dashboard" && z.uuid().safeParse(resource).success;
+  if (search && !dashboard) return reply(400);
   try {
     const session = await getVerifiedBffSession();
     if (session.status !== "authenticated")
@@ -23,6 +27,27 @@ export async function GET(request: Request, { params }: { params: Promise<{ reso
     if (request.headers.get("x-wgms-partition") !== session.cachePartition) return reply(409);
     const client = accountGateway(session.accessToken);
     const options = { signal: request.signal, correlationId: randomUUID() };
+    if (resource === "overview") {
+      return reply(
+        200,
+        await loadWeddings(async (after) =>
+          client.request("/api/v1/events" + (after ? "?after=" + after : ""), options),
+        ),
+      );
+    }
+    if (dashboard) {
+      const { data } = await client.request<{ data: unknown }>(
+        "/api/v1/events/" + resource + "/dashboard",
+        options,
+      );
+      const parsed = dashboardSchema.parse(data);
+      if (
+        parsed.eventId !== resource.toLowerCase() ||
+        (parsed.guests && parsed.guests.eventId !== parsed.eventId)
+      )
+        return reply(404);
+      return reply(200, parsed);
+    }
     if (resource === "options") {
       const { data } = await client.request<{ data: Summary[] }>("/api/v1/events", options);
       return reply(

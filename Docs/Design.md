@@ -659,6 +659,14 @@ The private Web routes under `/api/bff/reports/{eventId}` allow GET access, GET 
 
 Deploy Guest before Reporting and expose Gateway last. Roll back in reverse order. No schema or configuration changes.
 
+### 8.7 Dashboard views (WG-S8-06)
+
+The protected `/dashboard` uses `GET /api/bff/events/overview` to walk the authorized event directory, deduplicate IDs and count upcoming weddings by status. The initial selection prioritizes active weddings, then upcoming weddings by start date. Users can select another wedding even if their first selection denies dashboard access.
+
+`GET /api/bff/events/{id}?view=dashboard` checks the session partition, forwards to section 8.6 and validates the returned wedding and guest scope. Queries are private, keyed by session and wedding, and discarded on unmount. Changing the wedding resets the trend metric. Restricted sections are omitted. A delayed-data warning accompanies projected totals.
+
+The daily table pairs date row headers and exact text values with decorative bars. Users choose gift count or one permitted currency. Each series scales independently using integer minor units. Recent activity uses projection update times, while collections use collection times in the wedding timezone. Deploy Web after section 8.6. Rolling back Web restores the previous dashboard.
+
 ## 9. Event-driven communication
 
 **Broker selection (`D06`, `ADR-003`, approved 2026-12-10):** **RabbitMQ (AMQP 0-9-1)** over private network with durable topic exchange (`wgms.domain.events`), dot-delimited routing keys (e.g., `gift.verified`, `gift.correction_approved`), publisher confirms, durable queues, and DLX/DLQ (`*.dlq`), paired with PostgreSQL `OutboxEvent` and `InboxEvent`. Redis/BullMQ is optional for background export rendering jobs only, never financial truth. Require durable at-least-once delivery, acknowledgments, retry/dead-letter policy, monitoring and replay. A development transport is not production evidence. Outbox relay leases records, publishes and marks published after broker confirmation; duplicate delivery is expected. Consumer commits inbox dedupe and mutation before acknowledging. Envelope:

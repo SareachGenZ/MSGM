@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 7 are accepted locally. Gates `G0` through `G3` are approved. Sprint 8 is active with WG-S8-05 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 7 are accepted locally. Gates `G0` through `G3` are approved. Sprint 8 is active with WG-S8-06 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -1153,17 +1153,19 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - Windows, Node 26.3.1, pnpm 12.28.0, Next 16.5.1. `pnpm.cmd --filter @wgms/api-client... --filter @wgms/ui... run build`, `pnpm.cmd --filter @wgms/reporting-service --filter @wgms/auth-service... run build` and `pnpm.cmd --filter @wgms/web run build` passed. `pnpm.cmd --filter @wgms/web --filter @wgms/reporting-service` with `run lint`, `run typecheck` and `run test --runInBand` passed (93 tests, 19 suites). The Prettier command wrapper initially failed on parenthesized paths. Invoked the installed Prettier CLI with Node instead.
   - [Signed-in checks](../infra/postgres/verify-s8-04.mjs) via `node infra/postgres/verify-s4-07.mjs` with synthetic accounts, disposable PostgreSQL 16 and RabbitMQ 3, WGMS_TEST_REPORTING_URL and WGMS_TEST_CHROME. Verified private cache partition, CSRF denial, viewer download denial, XLSX bytes and Chrome at 375 and 1600 pixels. Covered stale to refreshed data, filters, CSV job polling and print media. Final disposable run included `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs`, `node infra/postgres/verify-s5-04.mjs` and the signed-in checks. All exited 0, including filtered totals, pagination and revoked assignment denial. D10 local artifacts only. Dim Sareach accepted `d03d242` and authorized WG-S8-05 on 2026-12-18. Production storage and hosted CI pending.
 
-- [ ] **WG-S8-05 — Implement dashboard API and permission-filtered metrics**
+- [x] **WG-S8-05 — Implement dashboard API and permission-filtered metrics**
   - Priority: P1; dependencies: WG-S8-01, WG-S8-02.
   - Acceptance/evidence: Restricted totals omitted; counts defined; event cache scoped.
   - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-05-dashboard-api` from `d03d242`. FR-03, AC-M03, D03. See Design section 8.6. Gateway, Guest and Reporting only. Per-request grants, no shared cache, active guest profiles and projected gifts. Cross-event counts use the existing paged event directory in WG-S8-06. No migration, dependency, grant or environment changes.
   - Windows, Node 26.3.1 and pnpm 12.28.0. `pnpm.cmd --filter @wgms/gateway --filter @wgms/guest-service --filter @wgms/reporting-service` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (65 tests in 11 suites).
-  - Disposable PostgreSQL 16 and RabbitMQ 3 with synthetic data. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs` and `node infra/postgres/verify-s5-04.mjs` exited 0. [Dashboard checks](../infra/postgres/verify-s8-05.mjs) and [summary checks](../infra/postgres/verify-s8-02.mjs) cover no-store, scope, revocation, date boundaries, USD/KHR, counts and empty results. Narrower grants use a simulated authorization result with real projections. Hosted CI and owner review pending. WG-S8-06 is next.
+  - Disposable PostgreSQL 16 and RabbitMQ 3 with synthetic data. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs` and `node infra/postgres/verify-s5-04.mjs` exited 0. [Dashboard checks](../infra/postgres/verify-s8-05.mjs) and [summary checks](../infra/postgres/verify-s8-02.mjs) cover no-store, scope, revocation, date boundaries, USD/KHR, counts and empty results. Narrower grants use a simulated authorization result with real projections. Dim Sareach accepted `e74cc20` and authorized WG-S8-06 on 2026-12-18. Hosted CI pending.
 
 - [ ] **WG-S8-06 — Build dashboard cards, charts and recent activity views**
   - Priority: P1; dependencies: WG-S8-05.
   - Acceptance/evidence: Accessible charts and text equivalents; no mixed-currency chart totals.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-06-dashboard-ui` from `e74cc20`. FR-03, AC-M03, D03, D08. See Design section 8.7. Web dashboard and private web routes. No migration, configuration, role or dependency changes.
+  - Windows, Node 26.3.1, pnpm 12.28.0, Next 16.5.1. `pnpm.cmd --filter @wgms/web` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` passed (71 tests, 16 suites). Initial lint rejected non-null assertions in tests. Replaced them with explicit guards. Existing Node module-type warnings remain.
+  - Started Docker Desktop after the engine was unavailable. Disposable PostgreSQL 16 and RabbitMQ 3, synthetic sessions, WGMS_TEST_REPORTING_URL and WGMS_TEST_CHROME. Initial Chrome run could not find daily rows. Switched to explicit view=dashboard and rebuilt. Final `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` exited 0. [Signed-in checks](../infra/postgres/verify-s8-04.mjs) cover viewer, collector, partition, no-store, 375/1600 px Chrome layout and USD/KHR selection with text values. Hosted CI and owner review pending. WG-S8-07 is next.
 
 - [ ] **WG-S8-07 — Run reporting, export and projection tests**
   - Priority: P1 (release required); dependencies: WG-S8-04, WG-S8-06.

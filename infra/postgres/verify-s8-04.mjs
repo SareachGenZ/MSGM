@@ -21,6 +21,16 @@ async function replay(eventId) {
 }
 export async function verifyReportWeb({ webOrigin, evA, webOwnerA, webCollector, webViewer }) {
   await replay(evA);
+  const dash = (user, partition = user.partition) =>
+    fetch(webOrigin + "/api/bff/events/" + evA + "?view=dashboard", {
+      headers: { cookie: user.cookie, "x-wgms-partition": partition },
+    });
+  assert.equal((await dash(webCollector)).status, 403);
+  assert.equal((await dash(webOwnerA, randomUUID())).status, 409);
+  const response = await dash(webViewer);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  assert.equal((await response.json()).eventId, evA);
   const call = (path, user = webOwnerA, method = "GET", body, origin = webOrigin) =>
     fetch(webOrigin + "/api/bff/reports/" + evA + "/" + path, {
       method,
@@ -101,6 +111,42 @@ export async function checkReportPage({ command, waitFor, evaluate, resize, webO
     ),
   );
   await command("Emulation.setEmulatedMedia", { media: "screen" });
+  await command("Page.navigate", { url: webOrigin + "/dashboard" });
+  await waitFor('!!document.querySelector(".dash label select")');
+  await evaluate(
+    '(()=>{const s=document.querySelector(".dash label select");s.value=' +
+      JSON.stringify(evA) +
+      ';s.dispatchEvent(new Event("change",{bubbles:true}));})()',
+  );
+  await waitFor('!!document.querySelector(".dash-chart th")').catch(async (error) => {
+    console.log(await evaluate('document.querySelector(".dash")?.innerText.slice(0,300)'));
+    throw error;
+  });
+  for (const [width, unit] of [
+    [375, "USD"],
+    [1600, "KHR"],
+  ]) {
+    await resize(width);
+    await evaluate(
+      '(()=>{const s=document.querySelector(".dash-panel select");s.value=' +
+        JSON.stringify(unit) +
+        ';s.dispatchEvent(new Event("change",{bubbles:true}));})()',
+    );
+    await waitFor(
+      'document.querySelector(".dash caption")?.innerText.includes(' + JSON.stringify(unit) + ")",
+    );
+    await delay(250);
+    assert.ok(
+      await evaluate("document.documentElement.scrollWidth<=innerWidth"),
+      "Dashboard overflow " + width,
+    );
+    assert.ok(
+      await evaluate(
+        '!!document.querySelector(".dash-chart th[scope=row]") && !!document.querySelector(".dash-chart td strong").textContent',
+      ),
+    );
+  }
+  console.log("PASS WG-S8-06 dashboard layout, daily text values and separate currency views");
   console.log(
     "PASS WG-S8-04 mobile and desktop reports, stale recovery, filters, export and print",
   );

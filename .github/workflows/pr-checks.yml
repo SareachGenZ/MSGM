@@ -40,7 +40,19 @@ jobs:
           export LOCAL_POSTGRES_PASSWORD="$(openssl rand -hex 32)"
           export LOCAL_RABBITMQ_PASSWORD="$(openssl rand -hex 32)"
           trap 'docker compose down --volumes' EXIT
-          docker compose up -d --wait postgres rabbitmq
+          # Shared runners can hit ECR Public limits. Fall back per image, keeping Compose tags.
+          images="$(docker compose config --images postgres rabbitmq)"
+          for image in $images; do
+            if docker pull "$image"; then
+              continue
+            fi
+            [[ "$image" == public.ecr.aws/docker/library/* ]] || exit 1
+            fallback="docker.io/${image#public.ecr.aws/docker/}"
+            echo "::warning::Pull failed for $image, trying $fallback"
+            docker pull "$fallback" || { sleep 10 && docker pull "$fallback"; }
+            docker tag "$fallback" "$image"
+          done
+          docker compose up -d --wait --pull never postgres rabbitmq
           pnpm run db:provision:local
           pnpm -r --if-present run db:migrate
           pnpm -r --if-present run db:generate

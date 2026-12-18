@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 6 and WG-S7-01 through 06 are accepted locally. Gates `G0` through `G2` are approved. Sprint 7 is active with WG-S7-07. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 6 and WG-S7-01 through 07 are accepted locally. Gates `G0` through `G2` are approved. Sprint 7 is at WG-S7-08 for G3 review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -172,7 +172,9 @@ Implementation activities:
 
 **Deliverables:** Correction workflow, history views, reconciliation baseline and integrity suite.
 
-**Exit criteria:** AT-07,09; verified records cannot be silently edited or deleted; original audit history retained; exact totals match authority.
+**Exit criteria:** AT-07 and Audit replay pass. Verified records cannot be silently edited or deleted. Original audit history is retained and exact totals match the authoritative ledger.
+
+Dim Sareach approved the AT-09 schedule on 2026-12-18. Test Reporting deduplication in S8 and Notification deduplication in S9. Both remain mandatory for release. Audit replay alone does not satisfy AT-09.
 
 ### S8 — Reporting, exports and dashboard
 
@@ -1100,19 +1102,22 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - Windows, Node 26.15.0, pnpm 12.28.0. `pnpm.cmd --filter @wgms/gift-service... run build`, `pnpm.cmd --filter @wgms/web run build` and `pnpm.cmd --filter @wgms/web --filter @wgms/validation --filter @wgms/gift-service` with `run lint`, `run typecheck` and `run test --runInBand` passed (113 tests in 18 suites). Initial web build hit worker spawn EPERM (exit 1). Typecheck found an optional page access (exit 2). Guarded it and rebuilt with worker permission. `pnpm.cmd exec prettier --check "apps/web/src/components/gifts/{gifts,gift-history,correction-form}.tsx" "apps/web/src/lib/gifts/history.ts" "apps/web/src/app/api/bff/corrections/**/*.ts" "apps/gift-service/src/{corrections,correction-decision,submission-access,gift-history}.ts" "packages/validation/src/schemas.ts" "infra/postgres/verify-{s4-07,s6-06,s6-06-browser,s7-06,s7-06-browser}.mjs" apps/gift-service/src/gift-reads.ts apps/web/src/lib/gifts/model.ts apps/web/src/lib/gifts/history.spec.ts` and `git -c core.safecrlf=false diff --check` passed. Final exits 0.
   - On disposable loopback PostgreSQL 16 with migrated service databases and `WGMS_TEST_CHROME` set, `node infra/postgres/verify-s4-07.mjs` ran the [correction checks](../infra/postgres/verify-s7-06.mjs) and [Chrome flow](../infra/postgres/verify-s7-06-browser.mjs). First run timed out clicking a fieldset-disabled button (exit 1). Waited for CSS enabled state and reran on a fresh fixture (exit 0). Verified private history, cursor, restricted list indicator, denied roles and other event, self-review denial, rejection, stale versions, idempotent replay and USD precision. Chrome checked cash comparison at 375 and 1600 px, simulated conflict and lost response, then independent approval. Non-cash corrections were not exercised in Chrome.
 
-- [ ] **WG-S7-07 — Run integrity, race and replay tests**
+- [x] **WG-S7-07 — Run integrity, race and replay tests**
   - Priority: P0; dependencies: WG-S7-05, WG-S7-06.
-  - Acceptance/evidence: AC-M15,18 and AT-07,09 pass; session/event closure races and duplicate events assessed.
-  - Blocked on full AT-09 (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S7-07-integrity-tests` from `8e98b3f`. FR-15/18, AC-M15/18, AT-07/09, D06/D07, ADR-003. No changes to runtime logic, roles, migrations or dependencies.
+  - Acceptance/evidence: AC-M15/18 and AT-07 pass. Assess session and event closure races and duplicate Audit delivery. See the approved AT-09 schedule above.
+  - Accepted locally under the revised scope by Dim Sareach on 2026-12-18. Test commit `904ec0a`, PR TBD. Branch `feature/WG-S7-07-integrity-tests` from `8e98b3f`. FR-15/18, AC-M15/18, AT-07/09, D06/D07, ADR-003. No changes to runtime logic, roles, migrations or dependencies.
   - [Correction replay checks](../infra/postgres/verify-s7-07.mjs) run inside the existing Gift history fixture. Race first deliveries of approval and rejection before their proposals, replay the stream, check one inbox claim and unchanged audit evidence per decision, and verify the Audit runtime role lacks update and delete access.
   - Windows, Node 26.3.1, pnpm 12.28.0. Disposable PostgreSQL 16 and RabbitMQ 3. `pnpm.cmd install --frozen-lockfile --prefer-offline` and `pnpm.cmd -r --if-present run db:migrate` passed. Initial `pnpm.cmd -r --if-present run db:generate` exited 1. Retried with `pnpm.cmd -r --workspace-concurrency=2 --if-present run db:generate` and recreated the fixture. `pnpm.cmd --filter @wgms/gift-service... --filter @wgms/collection-service... --filter @wgms/audit-service... --filter @wgms/user-service... --filter @wgms/event-service... --filter @wgms/guest-service... --filter @wgms/gateway... run build` passed.
   - `node infra/postgres/verify-s7-05.mjs` and `node infra/postgres/verify-s5-04.mjs` passed including broker retry, dead-letter replay, correction races, exact totals, private history, audit redaction and duplicate delivery. Session close and event completion denied new submissions while one admitted write finished once. Archive readiness simulated only. Test containers and volumes removed. `node_modules/.bin/prettier.cmd --check infra/postgres/verify-s7-03.mjs infra/postgres/verify-s7-07.mjs` passed after normalizing line endings. Final exits 0. Hosted CI pending.
-  - AT-09 spans S7?S9 (traceability table). Reporting and Notification consumers are absent. Dim Sareach to resolve G3 sequencing before approval. Track real consumer effects under WG-S8-01 and WG-S9-04/06/08. Audit deduplication alone cannot establish AT-09.
+  - AT-09 remains open for Reporting (WG-S8-01) and Notification (WG-S9-04/06/08). Both require evidence of one effect per duplicate event.
 
 - [ ] **WG-S7-08 — Approve G3**
   - Priority: P0; dependencies: WG-S7-07.
   - Acceptance/evidence: Product, technical and QA approve exact reconciliation, audit and critical gift workflows.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - In review on 2026-12-18. Dim Sareach to sign off for Product, Technical and QA. G3 remains open pending that decision.
+  - WG-S5-08 verified USD 0.30 and KHR 4,201 separately, excluding pending cash, physical estimates and another event. Retrying a lost acknowledgement committed one gift. WG-S6-07 covered competing reviewers, self-review denial and closure races.
+  - WG-S7-07 verified USD 7.25 pending correction and USD 8.10 once approved, retained the original revision and checked replay against append-only Audit entries. Production archive remains disabled pending D07 drain and reconciliation checks. Archive readiness was simulated.
+  - Windows, Node 26.3.1, pnpm 12.28.0. `pnpm.cmd --filter @wgms/gift-service --filter @wgms/collection-service --filter @wgms/audit-service --filter @wgms/observability run test --runInBand` passed (exit 0). Hosted CI for `904ec0a` pending.
 
 ### S8 — Reporting, exports and dashboard
 
@@ -1122,7 +1127,7 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 
 - [ ] **WG-S8-01 — Implement Reporting projection schemas and inbox/checkpoints**
   - Priority: P1; dependencies: sprint prerequisites.
-  - Acceptance/evidence: Duplicate and out-of-order event handling tested; projection rebuild documented.
+  - Acceptance/evidence: For AT-09, duplicate delivery changes the Reporting projection only once. Test out-of-order delivery and document projection rebuild.
   - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
 
 - [ ] **WG-S8-02 — Implement report summaries, filters and freshness**
@@ -1198,7 +1203,7 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 
 - [ ] **WG-S9-08 — Run invitation and notification integration tests**
   - Priority: P1 (release required); dependencies: WG-S9-07.
-  - Acceptance/evidence: AC-M08,09,17 and AT-08,09,11 (conditional) evaluated; outage does not roll back gifts.
+  - Acceptance/evidence: Evaluate AC-M08/09/17, AT-08 and conditional AT-11. For AT-09, duplicate delivery produces one notification effect. Provider outage does not roll back gifts.
   - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
 
 ### S10 — Private files, settings and extended integration
@@ -2566,9 +2571,9 @@ All rows are pending. Record actual result, environment, artifact, evidence and 
 - [ ] AT-04 — Two reviewers act concurrently — Only one valid transition succeeds. — Result: WG-S6-03 accepted locally, one committed decision and one conflict. Sprint verification pending.
 - [ ] AT-05 — Collector tries own verification — Denied unless approved exception policy applies. — Result: WG-S6-03/04 local pass, including all three self-decisions after resubmission. Final review pending.
 - [ ] AT-06 — Mixed KHR/USD, pending and physical gifts — Separate exact verified totals; no estimates included. — Result: WG-S5-08 local ledger pass. S5 accepted on 2026-12-15. S8 reporting reconciliation pending.
-- [ ] AT-07 — Verified correction requested then approved — Old value until approval; new value counted once; history preserved. — Result: Passed locally 2026-12-18 under WG-S7-07. USD 7.25 until approval, then USD 8.10 once with original revision retained. Review pending.
+- [x] AT-07 — Verified correction requested then approved — Old value until approval; new value counted once; history preserved. — Result: Passed locally 2026-12-18 under WG-S7-07. USD 7.25 until approval, then USD 8.10 once with original revision retained. Accepted locally.
 - [ ] AT-08 — Notification provider unavailable — Gift stays committed; failure visible and retry scheduled per policy. — Result: Not run; evidence TBD.
-- [ ] AT-09 — Duplicate domain event delivered — Reporting and notification effects deduplicated. — Result: Blocked on Reporting and Notification consumers. Audit replay passed locally under WG-S7-07.
+- [ ] AT-09 — Duplicate domain event delivered — Reporting and notification effects deduplicated. — Result: Reporting due in S8 and Notification in S9 per 2026-12-18 approval. Both required before release.
 - [ ] AT-10 — CSV contains invalid rows and formula text — Row errors identified; export safely escaped; approved import policy applied. — Result: Local pass for CSV preview, `D10` `PARTIAL_SUCCESS` / `ALL_OR_NOTHING` import policies, `/errors` inspection, and `sanitizeSpreadsheetCell` CSV export neutralization on 2026-12-14 (`WG-S4-04`–`07`). Review and later sprint coverage pending.
 - [ ] AT-11 — Revoked RSVP reference used — Denied; no unrelated guest information disclosed. Conditional on external RSVP approval. — Result: Not run; evidence TBD.
 - [ ] AT-12 — Signed file URL expires — Access fails; new URL requires authorization. — Result: Not run; evidence TBD.
@@ -2628,7 +2633,7 @@ Story-level done: approved acceptance criteria met; reviewed code merged through
 - [x] G0: Approved 2026-12-10 by Dim Sareach (`WG-S0-01`–`WG-S0-08`, `WG-S0-01-readiness.md`, `WG-S0-06-provider-compatibility.md`, `ADR-001`, `ADR-002`, `ADR-003`, §9.1).
 - [x] G1: Approved 2026-12-11 by Dim Sareach (`WG-S2-01`–`WG-S2-11`, `D03`, `D04`, `verify-s2-01`–`verify-s2-10`, RabbitMQ audit outbox/inbox, and workspace CI checks).
 - [x] G2 approved 2026-12-14 by Dim Sareach (Product and QA). See WG-S4-08 and supporting WG-S3-06/07 and WG-S4-07 results.
-- [ ] G3: approval and evidence reference TBD.
+- [ ] G3 review evidence recorded under WG-S7-08. Product, Technical and QA sign-off pending.
 - [ ] G4: approval and evidence reference TBD.
 - [ ] G5: approval and evidence reference TBD.
 - [ ] G6: approval and evidence reference TBD.

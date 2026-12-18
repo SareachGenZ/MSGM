@@ -239,7 +239,9 @@ Implementation activities:
 
 **Deliverables:** Correction workflow, history views, reconciliation baseline and integrity suite.
 
-**Exit criteria:** AT-07,09; verified records cannot be silently edited or deleted; original audit history retained; exact totals match authority.
+**Exit criteria:** AT-07 and Audit replay pass. Verified records cannot be silently edited or deleted. Original audit history is retained and exact totals match the authoritative ledger.
+
+Dim Sareach approved the AT-09 schedule on 2026-12-18. Test Reporting deduplication in S8 and Notification deduplication in S9. Both remain mandatory for release. Audit replay alone does not satisfy AT-09.
 
 ### S8 — Reporting, exports and dashboard
 

@@ -1,0 +1,243 @@
+.report-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.2rem;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.report-view .wedding-heading {
+  margin: 0;
+}
+.report-kicker {
+  font-weight: 650;
+  color: var(--ink);
+}
+.report-actions,
+.report-pagination,
+.report-export,
+.export-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+.report-view :is(input, select) {
+  padding: 0.58rem 0.7rem;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--foreground);
+  border-radius: 0.6rem;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 400;
+  font-size: 1rem;
+}
+.report-view button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.report-view :is(button:not(:disabled), summary) {
+  cursor: pointer;
+}
+.report-filters,
+.report-export,
+.report-caption,
+.report-pagination {
+  padding: 1.25rem;
+}
+.report-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.9rem;
+}
+.report-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+.report-filters summary {
+  font-size: 0.9rem;
+  color: var(--ink);
+  font-weight: 600;
+  padding: 0.85rem 0;
+}
+.report-filters details[open] {
+  margin-bottom: 1rem;
+}
+.report-fresh {
+  padding: 0.85rem 1rem;
+  border-inline-start: 4px solid var(--ink);
+  border-radius: 0.25rem 0.75rem 0.75rem 0.25rem;
+  background: var(--surface-muted);
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.9rem;
+}
+.report-fresh span {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.report-fresh[data-stale="true"] {
+  border-color: #cc843c;
+}
+.report-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+.report-totals > div {
+  padding: 1.25rem;
+  display: grid;
+  gap: 0.45rem;
+}
+.report-totals span {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.report-totals strong {
+  font-size: clamp(1.6rem, 3cqw, 2.1rem);
+  letter-spacing: -0.035em;
+}
+.report-totals > div:first-child {
+  background: var(--wine);
+  color: white;
+}
+.report-totals > div:first-child span {
+  color: #ffeaf1;
+}
+.report-caption p,
+.report-export p,
+.export-status {
+  font-size: 0.88rem;
+}
+.report-scroll {
+  overflow-x: auto;
+}
+.report-scroll table {
+  width: 100%;
+  font-size: 0.88rem;
+  border-collapse: collapse;
+}
+.report-scroll :is(th, td) {
+  padding: 0.95rem 0.8rem;
+  text-align: left;
+  border-block: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.report-scroll thead {
+  background: var(--surface-muted);
+}
+.report-scroll tbody th {
+  font-weight: 500;
+}
+.report-scroll th button {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+  max-width: 11rem;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.report-scroll tr > :nth-child(n + 5) {
+  text-align: right;
+}
+.report-badge {
+  border-radius: 2rem;
+  padding: 0.26rem 0.55rem;
+  font-size: 0.78rem;
+  background: var(--surface-muted);
+  font-weight: 600;
+}
+.report-badge[data-status="VERIFIED"] {
+  color: #155847;
+  background: #e2f6eb;
+}
+.report-badge[data-status="PENDING"] {
+  color: #724611;
+  background: #fff1ce;
+}
+.report-badge[data-status="REJECTED"] {
+  color: #89263b;
+  background: #ffe5ed;
+}
+.report-pagination,
+.report-export {
+  justify-content: space-between;
+}
+.export-status {
+  flex-basis: 100%;
+}
+.export-status:empty {
+  display: none;
+}
+@container (max-width:42rem) {
+  .report-totals {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+  .report-totals > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.85rem 1rem;
+  }
+  .report-totals strong {
+    font-size: 1.35rem;
+  }
+  .report-filters,
+  .report-export,
+  .report-caption,
+  .report-pagination {
+    padding: 0.85rem;
+  }
+}
+@media print {
+  @page wedding-report {
+    size: landscape;
+    margin: 12mm;
+  }
+  body:has(.report-view) :is(header, footer, nav, aside, .screen-only) {
+    display: none !important;
+  }
+  body:has(.report-view) :is(div, main, section) {
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+  }
+  body:has(.report-view) div:has(.report-view) {
+    display: block;
+    padding: 0;
+  }
+  .report-view {
+    page: wedding-report;
+    display: block;
+    container-type: normal;
+  }
+  .report-view :is(p, span, strong, button) {
+    color: black !important;
+  }
+  .report-view .report-totals {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .report-view .report-totals > div,
+  .report-view tr {
+    break-inside: avoid;
+  }
+  .report-view .report-scroll :is(th, td) {
+    font-size: 9pt;
+    padding: 5pt;
+    white-space: normal;
+  }
+  .report-view .report-scroll th button {
+    text-decoration: none;
+  }
+}

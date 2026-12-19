@@ -32,12 +32,24 @@ interface RoutePolicy {
   readonly additionalPermissions?: readonly string[];
   readonly routeEventId?: string;
   readonly upstream:
-    "auth" | "user" | "audit" | "event" | "guest" | "gift" | "collection" | "unimplemented";
+    | "auth"
+    | "user"
+    | "audit"
+    | "event"
+    | "guest"
+    | "gift"
+    | "file"
+    | "collection"
+    | "notification"
+    | "invitation"
+    | "reporting"
+    | "unimplemented";
 }
 
 export interface GatewayProxyRequest {
   readonly method: string;
   readonly originalUrl: string;
+  readonly rawBody?: Buffer;
   readonly headers: Record<string, string | string[] | undefined>;
   readonly body?: unknown;
 }
@@ -118,6 +130,15 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
   ) {
     return { scope: "SELF", upstream: "auth" };
   }
+
+  if (
+    (upperMethod === "GET" && pathname === "/notifications") ||
+    (upperMethod === "POST" &&
+      (pathname === "/notifications/read-all" ||
+        /^\/notifications\/[a-f0-9-]{36}\/read$/i.test(pathname))) ||
+    (["GET", "PATCH"].includes(upperMethod) && pathname === "/me/notification-preferences")
+  )
+    return { scope: "SELF", upstream: "notification" };
 
   if (
     ((upperMethod === "GET" || upperMethod === "PATCH") &&
@@ -281,6 +302,74 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
               : "events.update",
       };
     }
+    if (
+      (upperMethod === "POST" &&
+        (subPath === "/reports/exports" ||
+          /^\/reports\/exports\/[a-f0-9-]{36}\/download$/i.test(subPath))) ||
+      (upperMethod === "GET" && /^\/reports\/exports\/[a-f0-9-]{36}$/i.test(subPath))
+    ) {
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "reports.export",
+        additionalPermissions: ["reports.read"],
+        upstream: "reporting",
+      };
+    }
+    if (
+      upperMethod === "POST" &&
+      /^\/files\/(?:upload-intents|[a-f0-9-]{36}\/complete)$/i.test(subPath)
+    )
+      return { scope: "EVENT", routeEventId, requiredPermission: "files.upload", upstream: "file" };
+    if (
+      (upperMethod === "POST" && /^\/files\/[a-f0-9-]{36}\/download$/i.test(subPath)) ||
+      (upperMethod === "GET" && /^\/files\/[a-f0-9-]{36}\/content$/i.test(subPath))
+    )
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "files.download",
+        upstream: "file",
+      };
+    if (upperMethod === "DELETE" && /^\/files\/[a-f0-9-]{36}$/i.test(subPath))
+      return { scope: "EVENT", routeEventId, requiredPermission: "files.delete", upstream: "file" };
+    if (
+      (upperMethod === "GET" &&
+        /^\/invitations\/[a-f0-9-]{36}\/rsvp(?:\/history)?$/i.test(subPath)) ||
+      (upperMethod === "PUT" && /^\/invitations\/[a-f0-9-]{36}\/rsvp$/i.test(subPath))
+    )
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: upperMethod === "PUT" ? "rsvp.write" : "rsvp.read",
+        upstream: "invitation",
+      };
+    if (
+      (subPath === "/invitations" && ["GET", "POST"].includes(upperMethod)) ||
+      (["GET", "PATCH"].includes(upperMethod) && /^\/invitations\/[a-f0-9-]{36}$/i.test(subPath)) ||
+      (upperMethod === "POST" &&
+        /^\/invitations\/[a-f0-9-]{36}\/(send|resend|cancel|rotate-reference)$/i.test(subPath))
+    )
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "invitations.manage",
+        upstream: "invitation",
+      };
+    if (upperMethod === "GET" && subPath === "/dashboard")
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "dashboard.read",
+        upstream: "reporting",
+      };
+    if (upperMethod === "GET" && subPath === "/reports/summary")
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "reports.read",
+        upstream: "reporting",
+      };
     if (upperMethod === "GET" && subPath === "/audit-logs") {
       return {
         scope: "EVENT",
@@ -436,6 +525,13 @@ export class GatewayProxyService {
     }
 
     const upperMethod = req.method.toUpperCase();
+    if (
+      upperMethod === "POST" &&
+      subPath === "/webhooks/resend" &&
+      this.env.RESEND_WEBHOOK_ENABLED === "true"
+    ) {
+      return this.resendWebhook(req, correlationId);
+    }
     if (upperMethod === "POST" && PUBLIC_AUTH_POST_PATHS.has(subPath)) {
       return this.forwardToPublicAuth(req, subPath, parsedUrl.search, correlationId);
     }
@@ -470,7 +566,9 @@ export class GatewayProxyService {
     const policy = classifyAuthenticatedRoute(upperMethod, subPath);
     // A signing key alone cannot confirm a collector's session is still active.
     if (
-      (policy.upstream === "gift" ||
+      (policy.upstream === "notification" ||
+        policy.upstream === "file" ||
+        policy.upstream === "gift" ||
         policy.upstream === "collection" ||
         policy.requiredPermission === "collection.assign") &&
       !this.env.AUTH_SERVICE_ORIGIN
@@ -512,6 +610,10 @@ export class GatewayProxyService {
       event: [this.env.EVENT_SERVICE_ORIGIN, "Event"],
       guest: [this.env.GUEST_SERVICE_ORIGIN, "Guest"],
       audit: [this.env.AUDIT_SERVICE_ORIGIN, "Audit"],
+      notification: [this.env.NOTIFICATION_SERVICE_ORIGIN, "Notification"],
+      invitation: [this.env.INVITATION_SERVICE_ORIGIN, "Invitation"],
+      file: [this.env.FILE_SERVICE_ORIGIN, "File"],
+      reporting: [this.env.REPORTING_SERVICE_ORIGIN, "Reporting"],
       collection: [this.env.COLLECTION_SERVICE_ORIGIN, "Collection"],
       gift: [this.env.GIFT_SERVICE_ORIGIN, "Gift"],
     } as const;
@@ -525,6 +627,57 @@ export class GatewayProxyService {
       claims,
       correlationId,
     );
+  }
+
+  // This provider route has no browser session. Forward only the signed bytes and Svix headers.
+  private async resendWebhook(
+    req: GatewayProxyRequest,
+    correlationId: string,
+  ): Promise<GatewayProxyResult> {
+    const { NOTIFICATION_SERVICE_ORIGIN: origin, INTERNAL_SERVICE_TOKEN: token } = this.env;
+    const unavailable = () =>
+      errorResponse(503, "SERVICE_UNAVAILABLE", "Webhook unavailable", correlationId);
+    if (!origin || !token) return unavailable();
+    if (
+      !req.rawBody?.length ||
+      req.rawBody.length > 98304 ||
+      req.headers["content-encoding"] ||
+      !/^application\/json(?:;|$)/i.test(String(req.headers["content-type"]))
+    )
+      return errorResponse(400, "BAD_REQUEST", "Invalid webhook", correlationId);
+    const headers = new Headers({
+      "content-type": "application/json",
+      authorization: "Bearer " + token,
+      "x-correlation-id": correlationId,
+    });
+    for (const name of ["svix-id", "svix-timestamp", "svix-signature"]) {
+      const value = req.headers[name];
+      if (typeof value !== "string" || value.length > 1024)
+        return errorResponse(401, "UNAUTHENTICATED", "Invalid signature", correlationId);
+      headers.set(name, value);
+    }
+    try {
+      const res = await fetch(new URL("/internal/webhooks/resend", origin), {
+        method: "POST",
+        headers,
+        body: new Uint8Array(req.rawBody),
+        redirect: "error",
+        signal: AbortSignal.timeout(this.env.UPSTREAM_TIMEOUT_MS),
+      });
+      if (res.status === 204)
+        return {
+          status: 204,
+          headers: { "cache-control": "no-store", "x-correlation-id": correlationId },
+          body: undefined,
+        };
+      if (res.status === 401)
+        return errorResponse(401, "UNAUTHENTICATED", "Invalid signature", correlationId);
+      if (res.status === 400)
+        return errorResponse(400, "BAD_REQUEST", "Invalid webhook", correlationId);
+      return unavailable();
+    } catch {
+      return unavailable();
+    }
   }
 
   private async verifyUpstreamSession(accessToken: string, correlationId: string): Promise<void> {
@@ -767,6 +920,17 @@ export class GatewayProxyService {
     }
 
     const rawBuffer = Buffer.from(await upstreamResponse.arrayBuffer());
+    if (
+      upstreamResponse.ok &&
+      contentDisposition?.startsWith("attachment;") &&
+      (contentType === "application/pdf" ||
+        contentType === "image/jpeg" ||
+        contentType === "image/png" ||
+        contentType === "image/webp" ||
+        contentType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) {
+      return { status: upstreamResponse.status, headers: responseHeaders, body: rawBuffer };
+    }
     const text = rawBuffer.toString("utf8");
     let body: unknown = text;
     if (text.length === 0) {

@@ -7,8 +7,8 @@ jest.mock("@/lib/account/gateway", () => ({ accountGateway: jest.fn() }));
 const id = "10000000-0000-4000-8000-000000000001";
 const request = jest.fn();
 const session = jest.mocked(getVerifiedBffSession);
-function read(resource: string, partition = "current") {
-  const req = new Request("http://localhost/api/bff/events/" + resource, {
+function read(resource: string, partition = "current", search = "") {
+  const req = new Request("http://localhost/api/bff/events/" + resource + search, {
     headers: { "x-wgms-partition": partition },
   });
   return GET(req, { params: Promise.resolve({ resource }) });
@@ -49,4 +49,17 @@ it("conceals an upstream scope mismatch", async () => {
   const response = await read(id);
   expect(response.status).toBe(404);
   expect(await response.text()).not.toContain("private");
+});
+
+it("rejects another wedding's dashboard and unrecognized filters", async () => {
+  const data = { eventId: id, timezone: "Asia/Phnom_Penh", checkedAt: "2026-12-18T00:00:00Z" };
+  const dashboard = () => read(id, "current", "?view=dashboard");
+  expect((await read(id, "current", "?view=dashboard&actor=other")).status).toBe(400);
+  request.mockResolvedValueOnce({
+    data: { ...data, eventId: "20000000-0000-4000-8000-000000000002" },
+  });
+  expect((await dashboard()).status).toBe(404);
+  request.mockResolvedValueOnce({ data: { ...data, privateNotes: "hidden" } });
+  expect(await (await dashboard()).json()).toEqual(data);
+  expect(request).toHaveBeenCalledWith("/api/v1/events/" + id + "/dashboard", expect.anything());
 });

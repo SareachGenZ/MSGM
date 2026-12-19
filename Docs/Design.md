@@ -220,9 +220,9 @@ Use `giftRequestForCurrencies(allowedCurrencies)` from `@wgms/validation` with c
 
 | Model | Fields (in addition to common fields) | Constraints / indexes |
 |---|---|---|
-| GiftProjection | giftId UQ, eventId, aggregateVersion, status, categoryId, categoryNameSnapshot, effectiveAmount, currency, estimateAmount, estimateCurrency, guestId, collectedAt, collectorId | IDX event/status/currency; upsert only newer version; **D09:** snapshot dimensions at generation |
-| GuestProjection | guestId UQ, eventId, categoryId, attendanceStatus, aggregateVersion | IDX event/category |
-| ProjectionCheckpoint | consumer, partition, position, updatedAt | UQ consumer/partition |
+| GiftProjection | giftId UQ, eventId, aggregateVersion, status, type, categoryId, categoryNameSnapshot, effectiveAmount, currency, estimateAmount, estimateCurrency, guestId, collectedAt, collectorId | IDX event/status/currency; upsert only newer version; **D09:** snapshot dimensions at generation |
+| GuestProjection | guestId UQ, eventId, categoryId, attendanceStatus, archived, aggregateVersion | IDX event/category |
+| ProjectionCheckpoint | consumer, partition, eventId, position, updatedAt | UQ consumer/partition |
 | ReportJob | eventId, requestedBy, filtersJson, status, snapshotAt, fileId, errorCode | IDX event/createdAt |
 | ReportSnapshot | jobId UQ, totalsJson, sourceWatermark, generatedAt | immutable snapshot; totals as strings |
 
@@ -503,6 +503,135 @@ One PostgreSQL statement sums only the effective revision of each verified cash 
 
 Report export accepts format CSV/XLSX/PDF, report type, filters, date range and timezone; returns 202 and job ID. Job states QUEUED/RUNNING/SUCCEEDED/FAILED/EXPIRED. Download requires fresh authorization and an unexpired artifact. Import accepts validated fileId and policy, returns job ID and row outcome summary. File upload intent accepts owner type/id, size, MIME and checksum; returns short-lived signed upload URL and file ID. Complete verifies object metadata, validates content and releases only safe files. Where upload occurs before gift creation, use a scoped temporary upload intent and bind it on gift submission; expire abandoned objects.
 
+### 6.5 Invitation records and delivery (WG-S9-01)
+
+All routes below use `/api/v1/events/{eventId}/invitations`. Gateway and Invitation independently check current event membership and `invitations.manage`. Invitation verifies the event with Event Service and checks Guest Service for a matching unarchived guest on creation, edits, rotation and queueing. Archived and cancelled events are read-only. Cancellation remains possible after guest archival or reference expiry.
+
+| Method and suffix | Accepted inputs | Result |
+|---|---|---|
+| GET collection | Optional guestId and after UUIDs | Newest first by createdAt and id, 25 rows, meta.nextCursor |
+| GET /{id} | None | Record and latest delivery attempt |
+| POST collection | guestId, optional expiresAt in UTC or null | 201 draft, one-time reference and QR |
+| PATCH /{id} | expectedVersion, expiresAt in UTC or null | Change expiry while valid |
+| POST /{id}/rotate-reference | expectedVersion | Replace the reference, withdraw queued work and return to draft |
+| POST /{id}/cancel | expectedVersion | Revoke and cancel queued work |
+| POST /{id}/send or /resend | expectedVersion, channel EMAIL | Create a queued attempt from draft or retry after a previous outcome |
+
+Every mutation requires a UUID Idempotency-Key. Example send body `{"expectedVersion":1,"channel":"EMAIL"}`. Successful commands return 200 except creation. Responses contain data and correlationId. Write receipts contain id and version. A retry with the same actor, wedding, key and input returns the original receipt with replayed=true. Different input, a stale version, invalid transition or archived guest returns 409. Invalid request shape returns 400, invalid expiry 422, invalid identity 401, denied grants 403, missing scoped records 404 and dependency failure 503.
+
+Only first issuance or rotation returns reference and qrRows. Render the 29 binary strings with black ones, white zeros and a four-module white margin. The QR encodes a 32-byte random base64url reference, with no guest data, URL or login capability. Store only its SHA-256 digest. If the first response is lost, recover the receipt with the same key and rotate with a new key. The internal resolver rejects expired, superseded, cross-event and revoked references. No public resolver or external RSVP route is enabled under D11.
+
+Each command and trusted delivery outcome writes an outbox event transactionally. Attempts progress from QUEUED to SENT, DELIVERED and VIEWED. QUEUED or SENT may fail. Failed attempts remain visible in storage after resend. Late results cannot update a superseded attempt. Only the trusted processing method records outcomes. No provider is called in WG-S9-01. WG-S9-05/06 must validate delivery prerequisites before dispatch. Delivery never sets attendance or acceptance (D15).
+
+Apply `20261218160000_invitations` once with invitation_migrator. The migration adds empty tables and indexes without modifying existing records. Generate the Prisma client and deploy Invitation with its own database, INTERNAL_SERVICE_TOKEN and User, Guest and Event service origins. Set INVITATION_SERVICE_ORIGIN in Gateway last. Roll back Gateway first, then Invitation, retaining the new tables and attempt history.
+
+### 6.6 Staff RSVP (WG-S9-02)
+
+Use `/api/v1/events/{eventId}/invitations/{id}/rsvp`. Gateway and Invitation check current event permissions. There is no external submission route under D11.
+
+- GET with `rsvp.read` returns the latest response, notes, version and counts. No response means PENDING, version 0 and zero attendees. GET `/history` returns up to 25 revisions newest first, with staff identity, timestamp, response, counts and notes. Use meta.nextCursor as after. Versions are strictly ordered per invitation.
+- PUT with `rsvp.write` and a UUID Idempotency-Key replaces the answer. Example `{"expectedVersion":0,"response":"ATTENDING","companionCount":2,"notes":null}`. Use the RSVP version independently of the delivery version. Notes are optional, trimmed to a maximum of 1000 characters and cleared when omitted. The receipt returns eventId, invitationId and committed version. Same-key retries with matching normalized input return the original receipt.
+- Allowed answers are ATTENDING, NOT_ATTENDING and MAYBE. D15 labels are Accepted, Declined and Maybe. Companion counts use the Guest range of 0 through 50. A decline requires zero. Only confirmed attendance counts the invited guest plus companions. Maybe preserves provisional companions. These figures express intent per invitation. They do not change actual attendance, the Guest register or delivery status.
+- For a paginated invitation report, add `?rsvp=ALL`, PENDING or an answer to the collection GET. Requires both invitations.manage and rsvp.read. This excludes revoked invitations, retains historical responses after expiry and omits notes. Without this filter the invitation list has no response fields.
+- Invalid answers return 422. Stale versions, conflicting keys, expired or revoked invitations, archived guests and read-only weddings block writes with 409. Cross-event records are concealed. Existing answers remain readable to authorized staff after cancellation.
+
+Migration `20261218170000_staff_rsvp` adds empty response and append-only history tables. Existing invitations need no backfill. Writes lock the scoped invitation and commit response, staff history and rsvp.submitted outbox event together. No notes or invitation secrets enter the event. Configure BROKER_URL and a matching AUDIT_SERVICE_QUEUE for Invitation and Audit. Without a broker, committed events remain queued. Apply the Invitation migration once, regenerate Prisma, deploy Audit and Invitation before Gateway. Roll back Gateway first and preserve the new tables.
+
+### 6.7 External RSVP decision (WG-S9-03)
+
+D11 retains staff-managed RSVP for this release. Invitation references and QR codes identify invitations only. They cannot authenticate guests, grant staff permissions, or authorize reading or changing an RSVP. Invitation messages must not advertise a public response link. Staff use the authenticated routes in section 6.6.
+
+AT-11 is not applicable while guest self-service is excluded. The staff access regression checks are separate evidence. If the owner later approves external access, reopen D11 and AT-11 before rollout. Specify the scope and expiry of guest credentials and verify revocation, invitation isolation and privacy before enabling any guest route.
+
+### 6.8 Private notification inbox (WG-S9-04)
+
+Gateway verifies the session. Notification verifies the internal bearer, actor and active account with User Service. All results are private and no-store. A user ID, event ID or recipient supplied as a request parameter cannot select an inbox.
+
+| Route under `/api/v1` | Contract |
+|---|---|
+| GET /notifications | Optional unread=true or false, after UUID and limit 1 through 100 (default 25). Newest first by createdAt and id. Each item contains id, eventId or null, template, fixed message, createdAt and readAt or null. meta.nextCursor continues the page. meta.unreadCount covers the entire visible inbox. |
+| POST /notifications/{id}/read | Empty body. Sets readAt only once. Unknown, foreign or inaccessible IDs return 404. |
+| POST /notifications/read-all | Empty body. Marks only currently visible unread messages for the authenticated account. |
+| GET /me/notification-preferences | Returns channel, kind, enabled and version for each pair. Unset pairs have version 0. Initial defaults are IN_APP enabled and EMAIL disabled. |
+| PATCH /me/notification-preferences | One pair per request, for example `{"channel":"IN_APP","kind":"GIFT_SUBMITTED","enabled":false,"expectedVersion":0}`. Returns the new version. Changes apply to future messages. |
+
+All writes require a UUID Idempotency-Key. Replaying an identical command returns the stored receipt. Replaying read-all leaves later arrivals unread. Conflicting key use and stale preference versions return 409. Malformed parameters return 400, invalid preferences 422, missing authentication 401 and unavailable dependencies 503. Successful calls return 200 with data and correlationId.
+
+Only USER_INVITATION, PASSWORD_RESET and SECURITY_ALERT are account messages. Event messages require an active assignment and the current permission for the kind. EVENT_CREATED requires events.read, INVITATION_DELIVERY requires invitations.manage, RSVP_SUBMITTED requires rsvp.read and GIFT_SUBMITTED, GIFT_VERIFIED and GIFT_REJECTED require gifts.read. Resolve each distinct wedding in the recipient's inbox in batches of eight before filtering, pagination, counts and read-state writes. Permission lookup cost grows with the number of weddings. No cross-request permission cache.
+
+Trusted producers select recipients before enqueueing. Duplicate keys are scoped to one recipient. Stored payloads are restricted to an empty object in this version. Messages carry no guest details, references, arbitrary URLs, amounts or reset secrets. Notification preferences do not change Auth behavior. No external dispatch or event consumer runs in this step.
+
+Apply `20261218180000_notification_inbox` once as notification_migrator, then generate Prisma. Deploy Notification with NOTIFICATION_DATABASE_URL, USER_SERVICE_ORIGIN and INTERNAL_SERVICE_TOKEN. Configure NOTIFICATION_SERVICE_ORIGIN on Gateway last. Roll back Gateway first and retain the additive tables. Delivery attempts are reserved for WG-S9-05.
+
+### 6.9 Notification email (WG-S9-05)
+
+Apply Notification migration `20261218190000_resend_delivery` before deploying the worker. It adds the processing lease, payload hash, failure code, unique provider ID and signed receipt table. Check for duplicate provider IDs and attempt numbers outside 1 through 6 before upgrading an existing database. Roll back by disabling both flags and reverting the services while retaining the additive schema and evidence.
+
+Sending defaults off. Before enabling `NOTIFICATION_EMAIL_ENABLED`, verify the domain in Resend, confirm the D13 allowance and set a sending key, `EMAIL_FROM` and `RESEND_VERIFIED_DOMAIN` in Notification. Startup checks an exact domain match against this operator declaration. DNS verification and live delivery remain G4 prerequisites. Auth continues to own one-time links.
+
+Only trusted producers can schedule an existing notification. Each attempt checks email opt-in, active recipient, event access and permission before sending fixed text. A 30-second lease protects the claim. The worker pins the payload hash and reuses the notification ID as the [Resend idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Retries stop after five retries or 23 hours from initial scheduling to stay inside the provider's 24-hour window. Delays are 1, 5, 15, 60 and 240 minutes, extended by longer numeric Retry-After values. A terminal failure leaves the inbox intact.
+
+Set `RESEND_WEBHOOK_SECRET` in Notification only. After approval, enable Gateway `RESEND_WEBHOOK_ENABLED` for `POST /api/v1/webhooks/resend`. Gateway forwards raw JSON (maximum 96 KiB) and Svix headers using internal authentication. Notification follows [Resend verification](https://resend.com/docs/webhooks/verify-webhooks-requests) and [Svix signing rules](https://docs.svix.com/receiving/verifying-payloads/how-manual) with a five-minute tolerance. Invalid signatures return 401. Signed duplicate and unsupported events return 204. Receipts keep message ID, provider ID, status and time under D12's operational retention policy. Reconciliation handles early receipts and prevents older sent events from reversing delivery or bounce outcomes.
+
+### 6.10 Notification event subscriptions (WG-S9-06)
+
+Apply Notification migration `20261219010000_notification_receipts` first. Set `BROKER_URL` in Notification and start it before enabling the producer relays so the durable `wgms.notification.events` queue and its dead-letter queue exist. Unset the variable to pause consumption. Keep receipts and queued messages during recovery. Older inbox code cannot filter email-only records, so keep the inApp visibility filter when reverting the consumer.
+
+| Version 1 topic | Recipient and channel policy |
+| --- | --- |
+| auth.invite_issued, auth.password_reset_requested | Account actor, in-app only. Auth owns the one-time email. |
+| auth.refresh_reuse_detected, auth.password_reset_completed | Account actor, security alert |
+| invitation.queued, invitation.sent, invitation.delivered, invitation.failed, invitation.viewed | Staff actor with invitations.manage |
+| rsvp.submitted | Staff actor with rsvp.read |
+| gift.submitted, gift.resubmitted, gift.verified, gift.rejected | Collector with gifts.read, including decisions made by another user |
+
+Each message records a historical activity. Distinct event IDs do not overwrite one another or change authoritative resource state. The consumer validates scope and checks the active account and current wedding access through User. A dependency failure uses the shared bounded RabbitMQ retry and dead-letter policy. Denied recipients and disabled channels produce a receipt without a notification. Receipt insertion, preference lookup, fixed-template notification and optional first delivery attempt share one transaction. Concurrent deliveries compete on the event UUID. Replays preserve the original decision even after preference changes. The email worker rechecks eligibility before dispatch.
+
+Existing rows remain visible by default. Email-only rows are excluded from lists, counts, cursors and read commands. Email requires both explicit opt-in and enabled dispatch at consumption time. Enabling mail later does not backfill old events. No source payload, guest information or action links are copied. This subscription covers staff notifications and account alerts. Guest delivery and the separate wedding creation publisher are outside WG-S9-06.
+
+### 6.11 Staff invitations and personal inbox (WG-S9-07)
+
+The protected wedding navigation exposes `/events/{id}/invitations` to members with invitations.manage. Guest lookup requires guests.read. Staff can create a draft, view its one-time reference and QR, replace the code, queue email, retry after a delivery outcome or cancel. Only a trusted delivery outcome can advance a queued attempt. A queued command does not prove provider delivery. The reference remains in component memory and disappears on dismissal or navigation. No guest-facing route is enabled.
+
+Staff with rsvp.read can filter non-revoked invitations by response and view counts, notes and revision history. The editor additionally requires rsvp.write and uses the RSVP version separately from the delivery version. Expired and revoked invitations cannot accept new responses. Archived or cancelled weddings are read-only.
+
+The protected `/notifications` page lists personal messages and unread counts, supports marking one or all as read and updates future delivery preferences. Auth retains control of account invitations and password reset emails.
+
+The web handler at `/api/bff/communications/{...parts}` maps only allowlisted paths to Gateway. It validates the signed-in session partition, origin on writes, command key, inputs, response fields and scoped identifiers. Responses are private and uncached. Retries of unchanged input reuse the key while the form remains mounted. Deployment requires the existing Gateway, Invitation and Notification APIs. Roll back the web release independently without changing stored state.
+
+### 6.12 Private upload intents (WG-S10-01)
+
+The Gateway exposes only the two upload commands below. Both require a signed-in session, current wedding membership, `files.upload`, a UUID Idempotency-Key and the owner permission below. File verifies the internal bearer and actor, checks with User and Event and rejects archived or cancelled weddings. It repeats authorization before release. Clients cannot supply an object key, uploader or storage URL.
+
+| Owner type | ownerId and additional check |
+| --- | --- |
+| EVENT | Route wedding UUID, events.update |
+| GUEST | Active guest in the same wedding, guests.write |
+| GIFT | Future physical gift submission key, gifts.submit. Gift retains the authoritative file links on submission. |
+| REPORT | Successful, unexpired export belonging to the requester, reports.export and Reporting authorization. Production report integration remains WG-S10-03. |
+
+1. POST `/api/v1/events/{eventId}/files/upload-intents` with ownerType, ownerId, mimeType, sizeBytes and checksum (64 hexadecimal SHA-256 characters). D12 permits JPEG, PNG, WebP and PDF from 1 through 10,485,760 bytes. A 201 response includes fileId, expiresAt, uploadUrl, uploadExpiresAt and headers. Retrying identical input while in INTENT renews only the signed URL within the original deadline. A conflicting input returns 409.
+2. PUT the exact bytes directly to the [GCS V4 signed URL](https://cloud.google.com/storage/docs/access-control/signing-urls-manually) using the returned headers. The signature binds the method, random path, host, exact length, MIME type and [create-only generation precondition](https://cloud.google.com/storage/docs/xml-api/reference-headers#xgoogifgenerationmatch). The client must supply a body of known length. Do not log the URL. Local implementation defaults for review are a five-minute maximum signature, a fifteen-minute intent and a one-hour READY window for temporary gift references.
+3. POST `/api/v1/events/{eventId}/files/{fileId}/complete` with an empty JSON object. File checks [object metadata and generation-specific media](https://cloud.google.com/storage/docs/json_api/v1/objects/get), length, digest and format markers. A separate trusted scanner must validate the entire file and write `verdicts/{fileId}/{generation}.json` containing generation as a string, sha256, mimeType and boolean clean. The object to scan is `uploads/{fileId}`. Only the scanner may create verdicts. No verdict means UPLOADED and 409 pending retry. A missing object also returns 409. A negative or inconsistent verdict or invalid file is quarantined (422). Dependency errors fail closed. READY returns 200 with fileId and status. The same completion key replays the receipt. A competing key cannot complete twice. Expired intents return 410.
+
+Gift calls `POST /internal/events/{eventId}/gift-files/validate` with the internal bearer and actorId, submissionKey and 1–10 distinct fileIds. Only unexpired READY records matching all scope fields are returned. No key or URL is included. A temporary reference expiry must never delete committed gift evidence. Reconciliation, download and deletion belong to WG-S10-02/03.
+
+**Rollout.** Apply `20261219030000_private_upload_intents` to the File database and regenerate Prisma. Require an isolated bucket with enforced public access prevention and uniform bucket-level access. The File runtime reads bucket policy, uploads and verdicts and invokes [IAM signBlob](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/signBlob) on a dedicated signer restricted to object creation under uploads/. Configure GCS_BUCKET, GCS_SIGNER_EMAIL and GCS_TOKEN_FILE (a mounted, externally refreshed short-lived OAuth access token). Configure private User, Event, Guest and Reporting origins as needed. Restrict upload CORS to approved origins. Verify scanner isolation, token refresh, IAM, genuine signed requests and expiry with synthetic staging data before enabling FILE_SERVICE_ORIGIN in Gateway and Gift. Roll back by disabling those origins, retaining metadata and objects and allowing outstanding signatures to expire. No automatic bucket, IAM or scanner provisioning.
+
+### 6.13 Private downloads, deletion and cleanup (WG-S10-02)
+
+All routes use `/api/v1/events/{eventId}/files/{fileId}`. Gateway checks the active session and wedding permission. File checks the internal bearer, current membership, resource association and grants. No public object listing or anonymous download is available.
+
+- POST `/download` with an empty body returns a relative downloadUrl and expiresAt. The application signs the actor, wedding, file, generation and expiry with HMAC-SHA256. The proposed maximum lifetime is 60 seconds, capped by file and report expiry. Use the URL only through the authenticated Gateway. Never log signatures or copy them to analytics.
+- GET `/content` with the returned query requires the same actor, files.download and the corresponding events.read, guests.read, gifts.read or reports.read grant. File rechecks the owner before and after reading the [specific GCS generation](https://cloud.google.com/storage/docs/json_api/v1/objects/get), checks the digest, size and format and returns a private, uncached attachment. Invalid signatures return 403. Expired links and deleted files return 410. A temporary gift upload is restricted to its uploader. Reporting must confirm a successful unexpired job owned by the actor. Report files expire by the earlier of the job deadline and seven days from creation.
+- DELETE with a UUID Idempotency-Key requires files.delete and the owner write grant from section 6.12. Archived and cancelled weddings are read-only. A successful response records the deleting actor, time and key and immediately blocks further reads. A matching retry returns the same receipt. Conflicting requests and evidence holds return 409.
+
+Gift validation places a hold in the same transaction that checks the complete set of file references. Expiry blocks temporary access without destroying evidence. Existing READY gift uploads are held on migration. If Gift fails after validation the hold remains until the authoritative attachment state can be reconciled. Do not release a hold solely because an upload has aged. Committed gift access and report delivery integration continue in WG-S10-03.
+
+**Deployment.** Apply `20261219060000_file_lifecycle` and regenerate Prisma before updating File and Gateway. Supply a dedicated random FILE_DOWNLOAD_SECRET of at least 32 characters to File. Rotation invalidates older links. Leave FILE_CLEANUP_ENABLED false until storage permissions, retention and recovery are verified. Grant deletion only for the managed uploads prefix. The scanner owns verdict retention. Never apply blanket age-based bucket deletion to financial evidence.
+
+When enabled, cleanup polls every minute, expires up to 25 due records and claims up to 25 pending removals per pass. It waits for outstanding upload intents to close before purging explicitly deleted files. [GCS deletion](https://cloud.google.com/storage/docs/json_api/v1/objects/delete) targets a specific generation with a generation precondition. Missing objects count as removed. Failures retain a five-minute retry lease. The metadata row remains for review. Provider soft-delete retention may delay physical erasure. To pause, disable cleanup. To roll back, disable the new Gateway paths first and retain holds and deletion records. Do not resume the old validation path while cleanup is running.
+
 ## 7. Authentication and authorization design
 
 ```mermaid
@@ -603,7 +732,69 @@ Cross-service event closure, assignment revocation and guest archival races need
 
 ### 8.2 Reporting calculation
 
+WG-S8-01 uses the existing Reporting inbox and the durable queue `wgms.reporting.events` when `BROKER_URL` is set. Each checkpoint tracks the highest applied aggregate version for one gift or guest. Its eventId identifies the wedding. Inbox eventId identifies the message. Checkpoint time alone cannot establish completeness. See [projection rebuild and recovery](WG-S8-01-rebuild.md).
+
 Verified cash total for event/currency = sum of effective approved cash revisions only. Pending/rejected unapproved submissions separately counted. Physical estimates separately grouped by currency, unknown count displayed. Example: USD 100 + USD 50, KHR 200000, pending USD 20, physical estimate USD 30 gives verified USD 150 and KHR 200000. Approve correction from USD 50 to USD 60: USD 160; original history unchanged. Use PostgreSQL numeric aggregation and decimal library operations, not floats. Preserve currency and formatting through CSV/XLSX/PDF. For Excel, ensure exact values beyond spreadsheet numeric precision are exported as text. No implicit conversion.
+
+### 8.3 Event report summary (WG-S8-02)
+
+`GET /api/v1/events/{eventId}/reports/summary` requires current event access and `reports.read` at Gateway and Reporting. Responses are private and uncached. The Gateway sets the internal bearer and actor. Reporting uses the existing service origins for User, Gift, Event and Guest. Configure `REPORTING_SERVICE_ORIGIN` at Gateway.
+
+- The route selects the wedding. Optional filters are `categoryId` (gift), `guestCategoryId`, `collectorId`, `guestId`, `type`, `status`, `currency` and `q` (literal case-insensitive substring of the projected gift category name). Inclusive `from` and `to` use YYYY-MM-DD in the wedding timezone returned by Event's private gift-state endpoint.
+- `groupBy` selects event (default), category, guestCategory, collector, guest or date. For guest category requests, Guest checks `reports.read` on private `GET /internal/events/{eventId}/guests/report/categories` and returns only guest and category IDs for the wedding, including archived guests. The mapping reflects the read time. Gift category IDs come from projected revisions. No names or contacts are needed for guest grouping.
+- The response includes applied filters, timezone, verified count across all filtered rows, and a page of groups split by status, type and currency. `dimension` holds the selected ID or local date. `verifiedAmount` sums only verified cash. Noncash rows expose `estimateAmount` separately and count missing estimates. Money uses exact decimal strings. `limit` defaults to 50 (maximum 100). `offset` starts at zero. Use `nextOffset` until null. Each request reads a new snapshot.
+- `reconciliation` always compares **event-wide** projected and authoritative verified cash counts and totals per currency. The Gift snapshot and the local repeatable-read transaction are separate observations. A mismatch yields `STALE`. Matching cash yields `UNCONFIRMED` because the latest gift checkpoint cannot establish complete delivery. `freshness` includes the check time and last applied gift time (nullable). Neither state authorizes a final export. Unavailable or invalid reconciliation fails closed with 503.
+
+### 8.4 Asynchronous summary exports (WG-S8-03)
+
+Use the event-scoped base path `/api/v1/events/{eventId}/reports/exports`. Gateway and Reporting require current `reports.read` and `reports.export` for every request. Jobs belong to the requesting actor within the wedding. Other requesters receive 404 even when they have export permission.
+
+| Method and relative path | Request | Result |
+|---|---|---|
+| POST at base | UUID `Idempotency-Key` and JSON body below | 202 with job metadata. Retry the same request with the same key. A changed request returns 409. |
+| GET `/{jobId}` | No query | 200 with job metadata |
+| POST `/{jobId}/download` | No query | 200 private attachment after fresh authorization. Missing, incomplete and expired files return 404. |
+
+```json
+{"reportType":"SUMMARY","format":"XLSX","timezone":"Asia/Phnom_Penh","filters":{"status":"VERIFIED","groupBy":"date"}}
+```
+
+Formats are CSV, XLSX and PDF. Use the event timezone and section 8.3 filters without limit or offset. Invalid job inputs return 422. Responses wrap jobId, eventId, format, status, createdAt, snapshotAt, expiresAt and errorCode in data alongside correlationId. Access failures return 401 or 403. A missing dependency returns 503.
+
+Reporting claims QUEUED jobs with a five-minute lease, recovers abandoned RUNNING jobs, and rechecks access before generation. The private Gift reconciliation request sets `x-report-watermark: 1` to obtain a SHA-256 digest of ordered gift IDs and versions in the same statement as cash totals. A pending correction retains its base version. Reporting compares this digest with all projected gift versions and checks event-wide cash counts and amounts within its repeatable-read snapshot. The version digest detects missing versions, including noncash gifts. It does not validate individual field contents or provide an atomic snapshot across services.
+
+The worker commits SUCCEEDED, the immutable filtered snapshot, private artifact and generation outbox event together. Download records its own outbox event. FAILED jobs expose ACCESS_REVOKED, TIMEZONE_CHANGED, STALE_REPORT or GENERATION_FAILED. Resolve the cause and submit a new key to retry. Poll the original job after an ambiguous network response. Never log filters or report contents.
+
+The D10 development/test implementation keeps file bytes in Reporting's private ExportArtifact table. Each download checks expiry. The worker removes expired bytes and marks jobs EXPIRED after seven days. Financial snapshots and audit history remain intact. Production routes return 503 pending the S10 private File adapter and G4 checks. PDF uses ASCII escapes for non-Latin filter literals. CSV and XLSX preserve Unicode. Generation currently buffers the full filtered result in memory.
+
+Apply Reporting migration `20261218020000_report_exports` and regenerate Prisma before starting the worker. Deploy Gift support before Reporting and Gateway. To roll back, pause export creation, stop workers and revert the applications. Preserve the additive tables, outstanding jobs, snapshots and outbox for forward recovery. Keep expiry enforcement active before resuming downloads.
+
+### 8.5 Report page and browser API (WG-S8-04)
+
+Open Reports from a wedding at `/events/{id}/reports`. The tab requires `reports.read`. Export controls additionally require `reports.export`. The page reads summary results in groups of 12 and refreshes every minute while active. It shows the check time, event timezone, most recent gift update and reconciliation warning. Click a group ID to narrow the report. Print page includes the displayed rows, applied filters and totals. An export covers all rows matching the applied filters. Export progress belongs to the current view and resets when filters change or the user leaves.
+
+The summary includes `verifiedCash.USD` and `verifiedCash.KHR` as exact strings calculated with the same filters and repeatable-read transaction as verifiedCount. These values cover all matching pages. The separate reconciliation check remains event-wide. Deploy Reporting before the updated Web client.
+
+The private Web routes under `/api/bff/reports/{eventId}` allow GET access, GET summary and the three exports operations from section 8.4. The BFF verifies the session and cache partition, checks mutation origins and forwards only approved paths and inputs. Downloads use a fresh POST through Gateway, an allowlisted file type and a temporary browser object URL. No bearer credentials or storage URLs are returned. Stale cash totals disable new export requests. Production artifact delivery remains subject to section 8.4.
+
+### 8.6 Event dashboard (WG-S8-05)
+
+`GET /api/v1/events/{eventId}/dashboard` requires active event access and `dashboard.read` at Gateway and Reporting. Every request resolves current grants. Responses use private no-store and there is no shared result cache. The response wraps data and correlationId. Data includes eventId, timezone, checkedAt and filters. Optional ISO dates from and to are inclusive collection dates in the event timezone. Unknown or reversed filters fail with 400. Event status requires `events.read`. For the cross-event selector, count distinct IDs and UPCOMING statuses across all pages of the existing authorized event directory. Do not extrapolate from one page.
+
+- With `guests.read`, the private Guest endpoint `GET /internal/events/{eventId}/guests/dashboard/counts` rechecks both grants. The guests section counts active profiles once each, independent of collection dates. Registered excludes archived profiles. Confirmed and pendingRsvps use ACCEPTED and PENDING expected attendance respectively. MAYBE and DECLINED contribute only to registered. These are register counts pending Sprint 9 RSVP integration.
+- With `gifts.read`, gifts counts each projected record once across all statuses. Cash and physical count their respective types. OTHER contributes to records. Awaiting verification counts PENDING only. Verified counts all VERIFIED types. Trend uses the same definitions per populated local day in chronological order.
+- Only with additional `reports.read` do the overview and daily rows include verifiedCash, using exact effective VERIFIED CASH sums as separate USD and KHR strings. Estimates never enter these totals. Restricted fields are omitted.
+- Recent collections show up to five latest collection timestamps with type, ID and current status. Recent activity shows up to five distinct gifts by latest projection application time, with ID and current status. All gift sections share one repeatable-read snapshot. Freshness is UNCONFIRMED even when lastGiftAppliedAt is present. Use the report summary for reconciliation.
+
+Deploy Guest before Reporting and expose Gateway last. Roll back in reverse order. No schema or configuration changes.
+
+### 8.7 Dashboard views (WG-S8-06)
+
+The protected `/dashboard` uses `GET /api/bff/events/overview` to walk the authorized event directory, deduplicate IDs and count upcoming weddings by status. The initial selection prioritizes active weddings, then upcoming weddings by start date. Users can select another wedding even if their first selection denies dashboard access.
+
+`GET /api/bff/events/{id}?view=dashboard` checks the session partition, forwards to section 8.6 and validates the returned wedding and guest scope. Queries are private, keyed by session and wedding, and discarded on unmount. Changing the wedding resets the trend metric. Restricted sections are omitted. A delayed-data warning accompanies projected totals.
+
+The daily table pairs date row headers and exact text values with decorative bars. Users choose gift count or one permitted currency. Each series scales independently using integer minor units. Recent activity uses projection update times, while collections use collection times in the wedding timezone. Deploy Web after section 8.6. Rolling back Web restores the previous dashboard.
 
 ## 9. Event-driven communication
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID as uuid } from "node:crypto";
+import { verifyAuditReplay } from "./verify-s7-07.mjs";
 
 export async function verifyGiftHistory({ db, context, url, headers, token, cash, item, signIn }) {
   const { eventId, actorId } = context;
@@ -106,7 +107,7 @@ export async function verifyGiftHistory({ db, context, url, headers, token, cash
     });
     assert.equal(res.status, 202);
   }
-  for (const row of messages) await ingest(row);
+  await verifyAuditReplay(db.audit, messages, ingest);
   const approval = messages.find((r) => r.eventType === "gift.correction_approved");
   await ingest({ ...approval, eventId: uuid(), eventIdScope: uuid() });
   const scoped = audit + "?resourceType=Gift&resourceId=" + cash.id;
@@ -125,12 +126,29 @@ export async function verifyGiftHistory({ db, context, url, headers, token, cash
   // Gateway rejects conflicting event scope before Audit validates query fields.
   await query(audit + "?eventId=" + uuid(), owner, 403);
   await query(audit + "?eventId=" + eventId, owner, 400);
+  const summary = url.slice(0, -"/gifts".length) + "/reports/summary";
+  if (db.reporting) {
+    const { verifySummary } = await import("./verify-s8-02.mjs");
+    const exporter = await member("EVENT_ADMIN");
+    await verifySummary({
+      db,
+      eventId,
+      summary,
+      admin: exporter.auth,
+      assignment: exporter.assignment,
+      query,
+      owner,
+      collector: headers.authorization,
+      cash,
+    });
+  }
   await db.user.eventAssignment.update({
     where: { id: assignment.id },
     data: { status: "REVOKED", revokedAt: new Date() },
   });
   await query(history, admin, 403);
   await query(audit, admin, 403);
+  if (db.reporting) await query(summary, admin, 403);
   console.log(
     "PASS WG-S7-03 private history, pagination, scoped audit, redaction, role access and revocation",
   );

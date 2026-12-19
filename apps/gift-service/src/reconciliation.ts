@@ -8,6 +8,7 @@ import {
 import type { Prisma, PrismaClient } from "../generated/prisma/index.js";
 
 type Row = {
+  watermark: string;
   snapshotAt: Date;
   currency: CurrencyCode;
   verifiedCount: number;
@@ -19,7 +20,8 @@ type Row = {
 export async function verifiedCashSnapshot(
   db: PrismaClient,
   eventId: string,
-): Promise<GiftReconciliationDto> {
+  includeWatermark: boolean,
+): Promise<GiftReconciliationDto & { watermark: string }> {
   const rows = await db.$queryRaw<Row[]>`
     WITH totals AS (
       SELECT r.currency, count(*)::int AS count, sum(r.amount) AS amount
@@ -29,7 +31,13 @@ export async function verifiedCashSnapshot(
       WHERE g."eventId" = ${eventId}::uuid AND g.status = 'VERIFIED' AND g.type = 'CASH'
       GROUP BY r.currency
     )
-    SELECT statement_timestamp() AS "snapshotAt", c.currency,
+    SELECT (SELECT encode(sha256(convert_to(coalesce(string_agg(
+              g.id::text || ':' || coalesce(c."baseVersion",g.version)::text, ',' ORDER BY g.id
+            ), ''), 'UTF8')), 'hex')
+            FROM "Gift" g LEFT JOIN "GiftCorrection" c ON c."giftId"=g.id
+            AND c."eventId"=g."eventId" AND c.status='PENDING'
+            WHERE g."eventId"=${eventId}::uuid AND ${includeWatermark}) AS watermark,
+           statement_timestamp() AS "snapshotAt", c.currency,
       coalesce(t.count, 0) AS "verifiedCount", coalesce(t.amount, 0::numeric) AS amount
     FROM unnest(enum_range(NULL::"GiftCurrency")) AS c(currency)
     LEFT JOIN totals t ON t.currency = c.currency
@@ -39,6 +47,7 @@ export async function verifiedCashSnapshot(
   if (!first || rows.length !== CURRENCY_CODES.length) throw new ServiceUnavailableException();
   return {
     eventId,
+    watermark: first.watermark,
     snapshotAt: first.snapshotAt.toISOString(),
     totals: rows.map(({ currency, verifiedCount, amount }) => ({
       currency,

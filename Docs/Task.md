@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 6 and WG-S7-01 through 05 are accepted locally. Gates `G0` through `G2` are approved. Sprint 7 is active with WG-S7-06. [PR #4](https://github.com/SareachGenZ/MSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. Hosted CI remains pending for later work.
+**Status:** Sprints 0 through 9 are accepted locally. Gates `G0` through `G3` are approved. Sprint 10 is active with WG-S10-02 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -172,7 +172,9 @@ Implementation activities:
 
 **Deliverables:** Correction workflow, history views, reconciliation baseline and integrity suite.
 
-**Exit criteria:** AT-07,09; verified records cannot be silently edited or deleted; original audit history retained; exact totals match authority.
+**Exit criteria:** AT-07 and Audit replay pass. Verified records cannot be silently edited or deleted. Original audit history is retained and exact totals match the authoritative ledger.
+
+Dim Sareach approved the AT-09 schedule on 2026-12-18. Test Reporting deduplication in S8 and Notification deduplication in S9. Both remain mandatory for release. Audit replay alone does not satisfy AT-09.
 
 ### S8 — Reporting, exports and dashboard
 
@@ -1091,23 +1093,31 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - Windows, Node 26.15.0, pnpm 12.28.0. `pnpm.cmd --filter @wgms/observability --filter @wgms/audit-service... --filter @wgms/gift-service... --filter @wgms/collection-service... --filter @wgms/auth-service... --filter @wgms/user-service... run build` and `pnpm.cmd --filter @wgms/observability --filter @wgms/audit-service --filter @wgms/gift-service --filter @wgms/collection-service --filter @wgms/auth-service --filter @wgms/user-service` with `run lint`, `run typecheck` and `run test --runInBand` passed (52 tests in 16 suites). Initial formatting check flagged the Audit manifest line ending. After formatting, `pnpm.cmd exec prettier --check packages/observability/src/rabbitmq.ts packages/observability/src/observability.spec.ts apps/audit-service/src/replay.ts apps/audit-service/src/infrastructure/persistence/prisma-audit.store.ts apps/audit-service/src/infrastructure/messaging/audit-rabbitmq.consumer.ts .github/workflows/pr-checks.yml apps/audit-service/package.json infra/postgres/verify-s7-05.mjs` and `git -c core.safecrlf=false diff --check` passed. Final exits 0.
   - The first temporary PowerShell wrapper failed parsing before startup (exit 1). Corrected it and ran two fresh disposable PostgreSQL 16 and RabbitMQ 3 fixtures on loopback with separate service roles. [`node infra/postgres/verify-s7-05.mjs`](../infra/postgres/verify-s7-05.mjs) passed unrouted publication, competing leases, simulated crash between confirm and database completion, duplicate delivery with one Audit effect, unrelated constraint rollback, bounded retries, DLQ head mismatch and single-subscriber replay. Final run also removed the test DLQ binding and verified reconnect, rebinding and redelivery. `node infra/postgres/verify-s5-08.mjs`, `node infra/postgres/verify-s5-04.mjs` and `node infra/postgres/verify-s4-07.mjs` passed. All four exited 0. No production replay or browser run. AT-09 Reporting and Notification evidence remains outstanding.
 
-- [ ] **WG-S7-06 — Build correction request, review and transaction history UI**
+- [x] **WG-S7-06 — Build correction request, review and transaction history UI**
   - Priority: P0; dependencies: WG-S7-03, WG-S7-04.
   - Acceptance/evidence: Original vs proposed displayed; permissions and conflict/error states tested.
   - Review (2026-12-15). Owner Dim Sareach, reviewer, issue, commit and PR TBD. Branch `feature/WG-S7-06-correction-ui` from `06afd85` with earlier local work. FR-15/18, BR-07, AC-M15/18, AT-07, D08 and Design §6.3. Owner acceptance and hosted CI pending. Next after acceptance is WG-S7-07.
+  - 2026-12-18 update. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged implementation `8052f9f` and CI fix `de66449` into main at `8e98b3f`. [Hosted verification](https://github.com/SareachGenZ/WSGM/actions/runs/50216925447) passed migration checks, formatting, build, lint, typecheck, tests and dependency audit. Dim Sareach accepted WG-S7-06 in session and authorized WG-S7-07.
   - [Gift details](../apps/web/src/components/gifts/gift-history.tsx) compare verified and proposed values, support independent decisions and page through private revisions. Added the [correction form](../apps/web/src/components/gifts/correction-form.tsx), same-origin BFF, shared command validation and scoped Gift metadata for actions and pending indicators. No migration, dependency or role changes.
   - Windows, Node 26.15.0, pnpm 12.28.0. `pnpm.cmd --filter @wgms/gift-service... run build`, `pnpm.cmd --filter @wgms/web run build` and `pnpm.cmd --filter @wgms/web --filter @wgms/validation --filter @wgms/gift-service` with `run lint`, `run typecheck` and `run test --runInBand` passed (113 tests in 18 suites). Initial web build hit worker spawn EPERM (exit 1). Typecheck found an optional page access (exit 2). Guarded it and rebuilt with worker permission. `pnpm.cmd exec prettier --check "apps/web/src/components/gifts/{gifts,gift-history,correction-form}.tsx" "apps/web/src/lib/gifts/history.ts" "apps/web/src/app/api/bff/corrections/**/*.ts" "apps/gift-service/src/{corrections,correction-decision,submission-access,gift-history}.ts" "packages/validation/src/schemas.ts" "infra/postgres/verify-{s4-07,s6-06,s6-06-browser,s7-06,s7-06-browser}.mjs" apps/gift-service/src/gift-reads.ts apps/web/src/lib/gifts/model.ts apps/web/src/lib/gifts/history.spec.ts` and `git -c core.safecrlf=false diff --check` passed. Final exits 0.
   - On disposable loopback PostgreSQL 16 with migrated service databases and `WGMS_TEST_CHROME` set, `node infra/postgres/verify-s4-07.mjs` ran the [correction checks](../infra/postgres/verify-s7-06.mjs) and [Chrome flow](../infra/postgres/verify-s7-06-browser.mjs). First run timed out clicking a fieldset-disabled button (exit 1). Waited for CSS enabled state and reran on a fresh fixture (exit 0). Verified private history, cursor, restricted list indicator, denied roles and other event, self-review denial, rejection, stale versions, idempotent replay and USD precision. Chrome checked cash comparison at 375 and 1600 px, simulated conflict and lost response, then independent approval. Non-cash corrections were not exercised in Chrome.
 
-- [ ] **WG-S7-07 — Run integrity, race and replay tests**
+- [x] **WG-S7-07 — Run integrity, race and replay tests**
   - Priority: P0; dependencies: WG-S7-05, WG-S7-06.
-  - Acceptance/evidence: AC-M15,18 and AT-07,09 pass; session/event closure races and duplicate events assessed.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Acceptance/evidence: AC-M15/18 and AT-07 pass. Assess session and event closure races and duplicate Audit delivery. See the approved AT-09 schedule above.
+  - Accepted locally under the revised scope by Dim Sareach on 2026-12-18. Test commit `904ec0a`, PR TBD. Branch `feature/WG-S7-07-integrity-tests` from `8e98b3f`. FR-15/18, AC-M15/18, AT-07/09, D06/D07, ADR-003. No changes to runtime logic, roles, migrations or dependencies.
+  - [Correction replay checks](../infra/postgres/verify-s7-07.mjs) run inside the existing Gift history fixture. Race first deliveries of approval and rejection before their proposals, replay the stream, check one inbox claim and unchanged audit evidence per decision, and verify the Audit runtime role lacks update and delete access.
+  - Windows, Node 26.3.1, pnpm 12.28.0. Disposable PostgreSQL 16 and RabbitMQ 3. `pnpm.cmd install --frozen-lockfile --prefer-offline` and `pnpm.cmd -r --if-present run db:migrate` passed. Initial `pnpm.cmd -r --if-present run db:generate` exited 1. Retried with `pnpm.cmd -r --workspace-concurrency=2 --if-present run db:generate` and recreated the fixture. `pnpm.cmd --filter @wgms/gift-service... --filter @wgms/collection-service... --filter @wgms/audit-service... --filter @wgms/user-service... --filter @wgms/event-service... --filter @wgms/guest-service... --filter @wgms/gateway... run build` passed.
+  - `node infra/postgres/verify-s7-05.mjs` and `node infra/postgres/verify-s5-04.mjs` passed including broker retry, dead-letter replay, correction races, exact totals, private history, audit redaction and duplicate delivery. Session close and event completion denied new submissions while one admitted write finished once. Archive readiness simulated only. Test containers and volumes removed. `node_modules/.bin/prettier.cmd --check infra/postgres/verify-s7-03.mjs infra/postgres/verify-s7-07.mjs` passed after normalizing line endings. Final exits 0. Hosted CI pending.
+  - AT-09 remains open for Reporting (WG-S8-01) and Notification (WG-S9-04/06/08). Both require evidence of one effect per duplicate event.
 
-- [ ] **WG-S7-08 — Approve G3**
+- [x] **WG-S7-08 — Approve G3**
   - Priority: P0; dependencies: WG-S7-07.
   - Acceptance/evidence: Product, technical and QA approve exact reconciliation, audit and critical gift workflows.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Dim Sareach approved G3 in session on 2026-12-18 for Product, Technical and QA and authorized WG-S8-01. Evidence in `904ec0a` and `e9915f7`. AT-09 remains required for release.
+  - WG-S5-08 verified USD 0.30 and KHR 4,201 separately, excluding pending cash, physical estimates and another event. Retrying a lost acknowledgement committed one gift. WG-S6-07 covered competing reviewers, self-review denial and closure races.
+  - WG-S7-07 verified USD 7.25 pending correction and USD 8.10 once approved, retained the original revision and checked replay against append-only Audit entries. Production archive remains disabled pending D07 drain and reconciliation checks. Archive readiness was simulated.
+  - Windows, Node 26.3.1, pnpm 12.28.0. `pnpm.cmd --filter @wgms/gift-service --filter @wgms/collection-service --filter @wgms/audit-service --filter @wgms/observability run test --runInBand` passed (exit 0). Hosted CI for `904ec0a` pending.
 
 ### S8 — Reporting, exports and dashboard
 
@@ -1115,40 +1125,56 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 **Inherited traceability:** FR-03,16,22; AC-M03,16,22
 **Sprint prerequisites:** WG-S7-08
 
-- [ ] **WG-S8-01 — Implement Reporting projection schemas and inbox/checkpoints**
+- [x] **WG-S8-01 — Implement Reporting projection schemas and inbox/checkpoints**
   - Priority: P1; dependencies: sprint prerequisites.
-  - Acceptance/evidence: Duplicate and out-of-order event handling tested; projection rebuild documented.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Acceptance/evidence: For AT-09, duplicate delivery changes the Reporting projection only once. Test out-of-order delivery and document projection rebuild.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-01-reporting-projections` from `e9915f7`. FR-03/16/22, AC-M03/16/22, AT-09, D06/08/09, ADR-001/003. Additive Reporting migration `20261218010000_reporting_projections`. See [rebuild procedure](WG-S8-01-rebuild.md). Reuses three local workspace packages. No external version changes, new access grants or public API.
+  - Windows, Node 26.3.1, pnpm 12.28.0. Offline install attempts exited 1 due to missing registry metadata. `pnpm.cmd install --frozen-lockfile --prefer-offline` passed. Prisma 6.19.3 format, migration diff and generate passed. `pnpm.cmd --filter @wgms/reporting-service...` with `run build` and `pnpm.cmd --filter @wgms/reporting-service` with `run lint`, `run typecheck`, `run test --runInBand` passed (14 tests, 2 suites).
+  - Disposable PostgreSQL 16 and RabbitMQ 3 on loopback. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s7-05.mjs` and [`node infra/postgres/verify-s8-01.mjs`](../infra/postgres/verify-s8-01.mjs) passed (exit 0). Tested duplicate and older messages, rollback, conflicting wedding scope, archived guest ordering and broker delivery. Synthetic snapshots only. Guest relay, full Guest dimensions and historical backfill remain unavailable. Dim Sareach accepted `7f1149e` locally and authorized WG-S8-02 on 2026-12-18. Hosted CI pending.
 
-- [ ] **WG-S8-02 — Implement report summaries, filters and freshness**
+- [x] **WG-S8-02 — Implement report summaries, filters and freshness**
   - Priority: P1; dependencies: WG-S8-01.
   - Acceptance/evidence: Event/category/staff/date filters; separate currency/status/physical estimates; reconciliation compares authority.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-02-report-summaries` from `7f1149e`. FR-16, AC-M16, AT-06, D07/08/09. See Design section 8.3. Gateway and Reporting check existing reports.read. Event provides timezone and Guest supplies current guest category IDs. No new grants, external dependencies or migrations.
+  - Windows, Node 26.3.1, pnpm 12.28.0. `pnpm.cmd install --frozen-lockfile --prefer-offline` linked workspace authz. Initial build and typecheck failed on Prisma groupBy inference. Switched to parameterized PostgreSQL aggregation. `pnpm.cmd --filter @wgms/reporting-service --filter @wgms/gateway --filter @wgms/event-service --filter @wgms/guest-service` with `run build`, `run lint`, `run typecheck`, `run test --runInBand` passed (130 tests, 14 suites).
+  - Disposable PostgreSQL 16 and RabbitMQ 3. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs` and `node infra/postgres/verify-s5-04.mjs` with WGMS_TEST_REPORTING_URL passed (exit 0). [Gateway checks](../infra/postgres/verify-s8-02.mjs) use synthetic Gift events, simulated Auth and real authorization, revocation, filters, pagination, estimate separation and stale detection. Matching cash cannot prove full delivery. Dim Sareach accepted `b233d45` and authorized WG-S8-03 in session on 2026-12-18. Historical backfill and hosted CI remain pending.
 
-- [ ] **WG-S8-03 — Implement authorized asynchronous export jobs**
+- [x] **WG-S8-03 — Implement authorized asynchronous export jobs**
   - Priority: P1; dependencies: WG-S8-02.
   - Acceptance/evidence: PDF/CSV/XLSX snapshot includes filters, currency, status and timestamp; download rechecks assignment.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-03-report-exports` from `b233d45`. FR-16/18/22, AC-M16/22, AT-13, D06/09/10/12. See Design section 8.4 for API, migration and recovery. No new packages or roles. Production File adapter pending S10. No production changes.
+  - Windows, Node 26.3.1, pnpm 12.28.0. Prisma format, schema diff and generate passed. `pnpm.cmd --filter @wgms/gift-service --filter @wgms/gateway --filter @wgms/reporting-service` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` passed (65 tests, 10 suites). Lint initially rejected two non-null assertions in the new renderer tests (exit 1). Fixed and reran lint and tests. Independent csv, openpyxl and PyMuPDF readers verified 123 synthetic rows, including a five-page PDF.
+  - Two fresh disposable PostgreSQL 16 and RabbitMQ 3 runs. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs`, and `node infra/postgres/verify-s5-04.mjs` with WGMS_TEST_REPORTING_URL passed. [Export checks](../infra/postgres/verify-s8-03.mjs) covered all three formats through Gateway, duplicate and conflicting requests, request ownership, assignment revocation, expiry, snapshot grants, worker recovery, audit outbox creation and stale noncash rejection with matching cash. Simulated Auth and synthetic data. Final exits 0. Dim Sareach accepted `2b25695` locally and authorized WG-S8-04 in session on 2026-12-18. Hosted CI pending.
 
-- [ ] **WG-S8-04 — Build report views and export job UI**
+- [x] **WG-S8-04 — Build report views and export job UI**
   - Priority: P1; dependencies: WG-S8-02, WG-S8-03.
   - Acceptance/evidence: Loading/stale/error states, pagination and print view; revoked access prevents download.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-04-report-ui` from `2b25695`. FR-16/22, AC-M16/22, AT-06/13, D08/09/10/12. See Design section 8.5. Web uses existing permissions and private Gateway routes. Reporting adds filtered per-currency sums for the cards. No migration, dependency or role changes.
+  - Windows, Node 26.3.1, pnpm 12.28.0, Next 16.5.1. `pnpm.cmd --filter @wgms/api-client... --filter @wgms/ui... run build`, `pnpm.cmd --filter @wgms/reporting-service --filter @wgms/auth-service... run build` and `pnpm.cmd --filter @wgms/web run build` passed. `pnpm.cmd --filter @wgms/web --filter @wgms/reporting-service` with `run lint`, `run typecheck` and `run test --runInBand` passed (93 tests, 19 suites). The Prettier command wrapper initially failed on parenthesized paths. Invoked the installed Prettier CLI with Node instead.
+  - [Signed-in checks](../infra/postgres/verify-s8-04.mjs) via `node infra/postgres/verify-s4-07.mjs` with synthetic accounts, disposable PostgreSQL 16 and RabbitMQ 3, WGMS_TEST_REPORTING_URL and WGMS_TEST_CHROME. Verified private cache partition, CSRF denial, viewer download denial, XLSX bytes and Chrome at 375 and 1600 pixels. Covered stale to refreshed data, filters, CSV job polling and print media. Final disposable run included `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs`, `node infra/postgres/verify-s5-04.mjs` and the signed-in checks. All exited 0, including filtered totals, pagination and revoked assignment denial. D10 local artifacts only. Dim Sareach accepted `d03d242` and authorized WG-S8-05 on 2026-12-18. Production storage and hosted CI pending.
 
-- [ ] **WG-S8-05 — Implement dashboard API and permission-filtered metrics**
+- [x] **WG-S8-05 — Implement dashboard API and permission-filtered metrics**
   - Priority: P1; dependencies: WG-S8-01, WG-S8-02.
   - Acceptance/evidence: Restricted totals omitted; counts defined; event cache scoped.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-05-dashboard-api` from `d03d242`. FR-03, AC-M03, D03. See Design section 8.6. Gateway, Guest and Reporting only. Per-request grants, no shared cache, active guest profiles and projected gifts. Cross-event counts use the existing paged event directory in WG-S8-06. No migration, dependency, grant or environment changes.
+  - Windows, Node 26.3.1 and pnpm 12.28.0. `pnpm.cmd --filter @wgms/gateway --filter @wgms/guest-service --filter @wgms/reporting-service` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (65 tests in 11 suites).
+  - Disposable PostgreSQL 16 and RabbitMQ 3 with synthetic data. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs` and `node infra/postgres/verify-s5-04.mjs` exited 0. [Dashboard checks](../infra/postgres/verify-s8-05.mjs) and [summary checks](../infra/postgres/verify-s8-02.mjs) cover no-store, scope, revocation, date boundaries, USD/KHR, counts and empty results. Narrower grants use a simulated authorization result with real projections. Dim Sareach accepted `e74cc20` and authorized WG-S8-06 on 2026-12-18. Hosted CI pending.
 
-- [ ] **WG-S8-06 — Build dashboard cards, charts and recent activity views**
+- [x] **WG-S8-06 — Build dashboard cards, charts and recent activity views**
   - Priority: P1; dependencies: WG-S8-05.
   - Acceptance/evidence: Accessible charts and text equivalents; no mixed-currency chart totals.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-06-dashboard-ui` from `e74cc20`. FR-03, AC-M03, D03, D08. See Design section 8.7. Web dashboard and private web routes. No migration, configuration, role or dependency changes.
+  - Windows, Node 26.3.1, pnpm 12.28.0, Next 16.5.1. `pnpm.cmd --filter @wgms/web` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` passed (71 tests, 16 suites). Initial lint rejected non-null assertions in tests. Replaced them with explicit guards. Existing Node module-type warnings remain.
+  - Started Docker Desktop after the engine was unavailable. Disposable PostgreSQL 16 and RabbitMQ 3, synthetic sessions, WGMS_TEST_REPORTING_URL and WGMS_TEST_CHROME. Initial Chrome run could not find daily rows. Switched to explicit view=dashboard and rebuilt. Final `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` exited 0. [Signed-in checks](../infra/postgres/verify-s8-04.mjs) cover viewer, collector, partition, no-store, 375/1600 px Chrome layout and USD/KHR selection with text values. Dim Sareach accepted `72e362f` and authorized WG-S8-07 on 2026-12-18. Hosted CI pending.
 
-- [ ] **WG-S8-07 — Run reporting, export and projection tests**
+- [x] **WG-S8-07 — Run reporting, export and projection tests**
   - Priority: P1 (release required); dependencies: WG-S8-04, WG-S8-06.
   - Acceptance/evidence: AC-M03,16,22 and AT-06,09,13,16 pass; reports reconcile to authority.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S8-07-reporting-regression` from `72e362f`. Test fixtures and evidence only. No application, permission, dependency, migration or environment changes.
+  - Windows, Node 26.3.1, pnpm 12.28.0, Next 16.5.1. `pnpm.cmd --filter @wgms/web --filter @wgms/reporting-service --filter @wgms/gateway --filter @wgms/guest-service --filter @wgms/gift-service` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (153 tests, 30 suites). Existing Node module-type warnings remain.
+  - Disposable PostgreSQL 16 and RabbitMQ 3 with synthetic accounts, separate runtime roles and loopback WGMS_TEST URLs. `pnpm.cmd -r --if-present run db:migrate`, `node infra/postgres/verify-s8-01.mjs`, `node infra/postgres/verify-s5-04.mjs` and `node infra/postgres/verify-s4-07.mjs` (without and with WGMS_TEST_CHROME) exited 0. AT-09 Reporting covered duplicate delivery, rollback, broker redelivery, version ordering and isolation. AT-13 denied revoked generation and download. CSV, XLSX and PDF, stale rejection, expiry and cross-event denial passed.
+  - [Mixed cash regression](../infra/postgres/verify-s8-07.mjs) for AC-M03/16/22, AT-06/16. Delayed report warned before replay. Two deliveries of the wedding outbox left one verified cash gift per currency. Dashboard, filtered summary, XLSX snapshot and Gift authority agreed on KHR 41200 and USD 12.50 (USD 23.50 after Chrome correction). Pending USD 99.99 and physical estimate USD 100.00 excluded. Verified snapshot rows matched the report. Chrome passed 375/1600 px checks.
+  - Dim Sareach accepted `47b1820` and Sprint 8 locally on 2026-12-18 and authorized WG-S9-01. Hosted CI pending. AT-09 notification evidence remains due in S9 per the approved split. Production artifact verification remains due in S10. G4 stays open.
 
 ### S9 — Invitations, RSVP and notification delivery
 
@@ -1156,45 +1182,69 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 **Inherited traceability:** FR-08,09,17; AC-M08,09,17
 **Sprint prerequisites:** WG-S4-08, WG-S8-07
 
-- [ ] **WG-S9-01 — Implement invitation records, references, QR and delivery lifecycle**
+- [x] **WG-S9-01 — Implement invitation records, references, QR and delivery lifecycle**
   - Priority: P1; dependencies: sprint prerequisites.
   - Acceptance/evidence: Unguessable revocable reference; delivery state separate from RSVP; guest/event validated.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-01-invitations` from `47b1820`. FR-08, AC-M08, D03/11/15, G4 prerequisite. Design section 6.5 covers Gateway and Invitation contracts, migration, deployment and rollback. Reuses private workspace @wgms/authz for role checks. No new external library or permission. Email queues only. Trusted delivery outcomes simulated in tests. No RSVP writes, public resolver, provider calls or real invitations.
+  - Windows, Node 26.3.1, pnpm 12.28.0, Prisma 6.19.3. Initial offline install failed on the store lock and uncached metadata. `pnpm.cmd --filter @wgms/invitation-service install --ignore-scripts --frozen-lockfile` passed after registry checks. `pnpm.cmd --filter @wgms/invitation-service run db:generate` and `pnpm.cmd --filter @wgms/invitation-service --filter @wgms/gateway` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (27 tests, 5 suites).
+  - Initial fixed-mask QR test had an OpenCV decode miss. After selecting among eight masks, 50 random matrices matched Python qrcode byte mode 3-L and decoded with OpenCV 4.11 at one of three scales. A deterministic mask 4 fixture is in reference.spec.ts.
+  - Two disposable PostgreSQL 16 and RabbitMQ 3 runs with synthetic users and service-specific loopback roles. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with WGMS_TEST_INVITATION_URL exited 0. [Invitation checks](../infra/postgres/verify-s9-01.mjs) cover scope, role denials, concurrent idempotency, stale writes, reference rotation, expiry, failure, resend, late outcomes, outbox and cancellation. Final run included Gift, Collection and Reporting. PR workflow updated. Dim Sareach accepted `6467399` and authorized WG-S9-02 on 2026-12-18. Hosted CI pending.
+  - Docker registry reset on first build and a separate base-image probe failed to pull. Retry revealed an OpenSSL detection warning. Added OpenSSL and CA certificates to the shared Node 22 image. Final `docker build -f apps/invitation-service/Dockerfile -t wgms-invitation:s901-local .` exited 0. `docker run --rm -i --network none wgms-invitation:s901-local node --input-type=module` with local module imports and a deliberately unreachable loopback address exited 0 after Prisma returned the expected P1001. Database integration was exercised by the host processes above.
 
-- [ ] **WG-S9-02 — Implement staff-managed RSVP and history**
+- [x] **WG-S9-02 — Implement staff-managed RSVP and history**
   - Priority: P1; dependencies: WG-S9-01.
   - Acceptance/evidence: Attendance and companion counts validated; authorized updates audited.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-02-staff-rsvp` from `6467399`. FR-09, AC-M09, D03/11/15/16. Design section 6.6 documents staff routes, report filters, migration and rollback. RSVP intent remains separate from actual attendance and delivery. Uses Guest companion limits, zero companions for declines and no public RSVP. UI scheduled for WG-S9-07.
+  - Windows, Node 26.3.1, pnpm 12.28.0, Prisma 6.19.3. In Invitation, `node node_modules/prisma/build/index.js format`, `migrate diff` against the preceding schema and `generate` passed. Gateway and Invitation passed 35 tests. Review found Audit lacked the RSVP binding. Linked the existing private @wgms/observability workspace package for the relay. Offline install lacked cached metadata. `pnpm.cmd --filter @wgms/invitation-service install --ignore-scripts --frozen-lockfile` exited 0 after policy checks.
+  - Final `pnpm.cmd --filter @wgms/invitation-service --filter @wgms/audit-service --filter @wgms/gateway` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (39 tests, 8 suites). Existing no-console warning at apps/audit-service/src/replay.ts line 21.
+  - [Signed-in checks](../infra/postgres/verify-s9-02.mjs) with synthetic users, separate service roles, disposable loopback PostgreSQL 16 and RabbitMQ 3. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` exited 0. Verified write scope, pending filters, validation, concurrent retries, stale edits, restricted history, cancellation and independent delivery. Final run with WGMS_TEST_INVITATION_URL, WGMS_TEST_AUDIT_URL and WGMS_TEST_BROKER_URL verified one central audit entry per revision without private notes. Guest, Gift, Collection and Reporting regression checks passed. PR workflow updated. Dim Sareach accepted `8f10d20` and authorized the WG-S9-03 policy check on 2026-12-18. Hosted CI pending.
 
-- [ ] **WG-S9-03 — Resolve external RSVP policy and implement only if approved**
+- [x] **WG-S9-03 — Resolve external RSVP policy and implement only if approved**
   - Priority: P1; dependencies: WG-S9-01, WG-S9-02.
   - Acceptance/evidence: Approved scoped token expiry/revocation tested or conditional feature recorded not applicable; staff RSVP remains.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-03-rsvp-policy` from `8f10d20`. D11 remains in force. External RSVP is excluded from this release and AT-11 is not applicable. No guest routes, public tokens, changes to roles, runtime code or migrations. See Design section 6.7.
+  - Windows, Node 26.3.1, pnpm 12.28.0, disposable PostgreSQL 16 and RabbitMQ 3 on loopback. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` exited 0 with service-specific test URLs, Invitation, Audit and broker enabled. [Staff access checks](../infra/postgres/verify-s9-02.mjs) confirmed HTTP 401 for anonymous requests and active or cancelled references offered as bearer credentials on GET response, GET history and PUT response. No response data, private notes, guest ID, sibling invitation ID or reference disclosed. Staff reads and updates, retained history and one audit record per revision passed.
+  - Initial formatting command expanded a single filename incorrectly. Restored unrelated line endings after checking Git blob hashes and original sizes. `node node_modules/prettier/bin/prettier.cjs --check infra/postgres/verify-s9-02.mjs` exited 0. Dim Sareach accepted `839149b` and authorized WG-S9-04 on 2026-12-18. Hosted CI pending.
 
-- [ ] **WG-S9-04 — Implement Notification schema, preferences and inbox**
+- [x] **WG-S9-04 — Implement Notification schema, preferences and inbox**
   - Priority: P1; dependencies: sprint prerequisites.
   - Acceptance/evidence: Recipient-scoped read state; no unauthorized notification contents.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-18). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-04-notification-inbox` from `839149b`. FR-17, recipient privacy portion of AC-M17, D03. Design section 6.8 covers the Notification migration, Gateway API and rollback. Uses existing private @wgms/authz. No new external dependency or role. In-app defaults on, email defaults off. No real notifications or external email. Provider, event consumers and UI remain WG-S9-05/06/07.
+  - Windows, Node 26.3.1, pnpm 12.28.0, Prisma 6.19.3. `pnpm.cmd --filter @wgms/notification-service install --ignore-scripts --frozen-lockfile` passed. Prisma format, migrate diff and generate passed. `pnpm.cmd --filter @wgms/notification-service --filter @wgms/gateway` with `run build`, `run lint`, `run typecheck` and `run test --runInBand` exited 0 (27 tests, 5 suites).
+  - [Inbox checks](../infra/postgres/verify-s9-04.mjs) with disposable PostgreSQL 16 and RabbitMQ 3, synthetic accounts and separate service roles. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with WGMS_TEST_NOTIFICATION_URL, service-specific loopback URLs and broker exited 0. Verified recipient separation, role and assignment changes, private counts, paging, duplicate enqueue, read-all retry, preference isolation, concurrent replay and version conflicts. Invitation, RSVP, Audit, Guest, Gift, Collection and Reporting checks passed. Dim Sareach accepted `cc23d67` and authorized WG-S9-05 on 2026-12-18. Hosted CI pending.
+  - `docker build -f apps/notification-service/Dockerfile -t wgms-notification:s904-local .` and `docker run --rm -i --network none wgms-notification:s904-local node --input-type=module` exited 0. The isolated smoke check loaded Nest, authz and the generated Prisma client and confirmed the expected P1001 for an intentionally unreachable loopback endpoint. Host integration tests used real disposable databases.
 
-- [ ] **WG-S9-05 — Implement Resend email adapter, webhook verification and bounded retries**
+- [x] **WG-S9-05 — Implement Resend email adapter, webhook verification and bounded retries**
   - Priority: P1; dependencies: WG-S9-04.
   - Acceptance/evidence: Invalid signature rejected; provider outage isolated; delivery retry deduplicated; verified domain prerequisite.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-05-resend-delivery` from `cc23d67`. FR-17, AC-M17, D10/D12/D13. Design 6.9 covers the Notification worker, Gateway webhook, configuration, migration and rollback. No new dependencies. Both flags default off.
+  - Local `pnpm.cmd --filter @wgms/notification-service --filter @wgms/gateway run` with `build`, `lint`, `typecheck` and `test --runInBand` passed (13 Notification and 21 Gateway tests). Prettier check passed for changed TypeScript and MJS files.
+  - Docker was initially stopped. Started Docker Desktop and ran `pnpm.cmd -r --if-present run db:migrate` on disposable PostgreSQL 16 with separate service roles. [Synthetic delivery checks](../infra/postgres/verify-s9-05.mjs) in `node infra/postgres/verify-s4-07.mjs` with loopback service URLs and RabbitMQ 3 passed for opt-in, event isolation, concurrent claims, stable retry key and body, provider outage, five-retry cap, signed raw bytes, expiry, tampering, replay and out-of-order status.
+  - Dim Sareach accepted `2232468` and authorized WG-S9-06 on 2026-12-19. Hosted CI pending. Live G4 checks require domain verification, quota confirmation and approved provider configuration. No external mail or webhook registration. End-to-end gift outage and duplicate event coverage remain in WG-S9-08.
 
-- [ ] **WG-S9-06 — Connect invitation, authentication and gift event notifications**
+- [x] **WG-S9-06 — Connect invitation, authentication and gift event notifications**
   - Priority: P1; dependencies: WG-S9-01, WG-S9-05.
   - Acceptance/evidence: No duplicate notifications on replay; email contains minimal approved information.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-06-event-notifications` from `2232468`. FR-17, AC-M17, AT-09, ADR-003. Design 6.10 documents Notification's RabbitMQ bindings, recipients, channel decisions, migration and rollback. Auth retains one-time email. No live mail, new external dependency or public route.
+  - Local pnpm store access and offline metadata errors, a registry disconnect and an unsupported fetch option were resolved by linking the existing @wgms/observability workspace locally and retrying `pnpm.cmd --filter @wgms/notification-service install --ignore-scripts --frozen-lockfile`. Policy checks passed. Prisma client generation, Notification `tsc -p tsconfig.json`, `eslint .`, `tsc -p tsconfig.json --noEmit`, `jest --runInBand` (23 tests in four suites) and Prettier check on changed scripts passed.
+  - Ran `node node_modules/prisma/build/index.js migrate deploy` per service against disposable PostgreSQL 16. [Notification checks](../infra/postgres/verify-s9-06.mjs) via `node infra/postgres/verify-s4-07.mjs` with loopback service roles and RabbitMQ 3 passed. Synthetic broker replay, cross-event denial, scheduling rollback, concurrent retry, email-only isolation, preference changes and fixed email content verified. Dim Sareach accepted `a2c9fdd` and authorized WG-S9-07 on 2026-12-19. Hosted CI pending. Full gift/provider outage coverage remains WG-S9-08. Live provider prerequisites remain open for G4.
 
-- [ ] **WG-S9-07 — Build invitation, RSVP and notification UI**
+- [x] **WG-S9-07 — Build invitation, RSVP and notification UI**
   - Priority: P1; dependencies: WG-S9-02, WG-S9-03, WG-S9-06.
   - Acceptance/evidence: Authorized send/resend/cancel, staff RSVP and status views; external route only if approved.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-07-invitation-notification-ui` from `a2c9fdd`. FR-08/09/17, AC-M08/09/17, D11 and D15. Design 6.11 covers protected wedding navigation, invitation and RSVP screens, personal inbox and web handler. No new dependencies, migration or guest route.
+  - Local `pnpm.cmd --filter @wgms/web run` with `build`, `lint`, `typecheck` and `test --runInBand` passed (75 tests, 17 suites). Fixed initial TypeScript return and optional path errors and ESLint pagination assertions. Prettier checked changed web and integration files. Jest reported the existing module-type warning in bff-token-store.ts.
+  - Disposable PostgreSQL 16 and RabbitMQ 3, synthetic accounts. `pnpm.cmd -r --if-present run db:migrate` and the `node infra/postgres/verify-s4-07.mjs` suite with temporary browser harness passed. [Signed-in web checks](../infra/postgres/verify-s9-07.mjs) covered origin, partition, cross-wedding denial, replay, one-time QR, send, simulated failure, resend, cancellation, RSVP conflict and history, inbox and preference writes. Headless Chrome via local Python Playwright at 1280 and 390 pixels checked draft creation, QR, RSVP with companions, history, queue and cancellation, preferences, unread filtering and horizontal fit. Temporary databases and harness removed.
+  - Dim Sareach accepted `61b1989` and authorized WG-S9-08 on 2026-12-19. Hosted CI pending. No external mail. Guest email dispatch from queued invitations remains unverified and separate from the staff notification worker. Live provider configuration and domain checks remain G4 prerequisites.
 
-- [ ] **WG-S9-08 — Run invitation and notification integration tests**
+- [x] **WG-S9-08 — Run invitation and notification integration tests**
   - Priority: P1 (release required); dependencies: WG-S9-07.
-  - Acceptance/evidence: AC-M08,09,17 and AT-08,09,11 (conditional) evaluated; outage does not roll back gifts.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Acceptance/evidence: Evaluate AC-M08/09/17, AT-08 and conditional AT-11. For AT-09, duplicate delivery produces one notification effect. Provider outage does not roll back gifts.
+  - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-08-notification-integration` from `61b1989`. Added [outage and replay checks](../infra/postgres/verify-s9-08.mjs) to the signed-in [integration suite](../infra/postgres/verify-s4-07.mjs). No production code, schema, dependency or configuration change.
+  - Local disposable PostgreSQL 16 and RabbitMQ 3 with synthetic accounts and separate service roles. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with loopback WGMS_TEST service URLs and broker exited 0. Prettier check passed on both scripts. `pnpm.cmd --filter @wgms/invitation-service --filter @wgms/notification-service --filter @wgms/reporting-service --filter @wgms/gift-service run test --runInBand` passed 81 tests across 14 suites.
+  - AC-M08 and AC-M09 passed locally. Rechecked reference rotation and revocation, failed delivery and resend, independent staff RSVP, nonnegative counts, history, permissions and cross-wedding isolation. AT-11 remains inapplicable under D11. Anonymous requests with active and cancelled references were denied.
+  - AC-M17 and AT-08 passed locally. Submitted and independently verified USD 31.75 through the web API with Notification stopped. Recovered the queued event and simulated HTTP 503. DeliveryAttempt recorded HTTP_503 and a retry at least 60 seconds later. An early poll made no provider request. Advanced the synthetic retry timestamp and verified recovery with the original payload and idempotency key. The committed gift and effective revision stayed unchanged. WG-S9-05 also confirmed the five-retry cap.
+  - AT-09 passed locally. Published the actual verification outbox record twice before restarting the consumer and once after recovery. Three RabbitMQ deliveries produced one recipient notification, one Reporting projection and one simulated email acceptance. Gift relay publication was driven by the fixture. No external mail or live guest delivery tested. Dim Sareach accepted `721f6f4` and Sprint 9 and authorized WG-S10-01 on 2026-12-19. Hosted CI and G4 provider checks remain open.
 
 ### S10 — Private files, settings and extended integration
 
@@ -1202,15 +1252,22 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 **Inherited traceability:** FR-19,20,24; AC-M19,20,24
 **Sprint prerequisites:** WG-S8-07, WG-S9-08
 
-- [ ] **WG-S10-01 — Implement private GCS file metadata and upload intent lifecycle**
+- [x] **WG-S10-01 — Implement private GCS file metadata and upload intent lifecycle**
   - Priority: P1; dependencies: sprint prerequisites.
   - Acceptance/evidence: Private object keys, resource association, size/type validation and completion verification.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S10-01-private-upload-intents` from `721f6f4`. FR-20, AC-M20 upload scope, D10/D12. Design 6.12 describes File metadata and migration, private GCS signing, scan verdicts, Gateway and Gift contracts, rollback and proposed five-minute URL, fifteen-minute intent and one-hour temporary gift reference windows. No new third-party dependencies.
+  - `pnpm.cmd --filter @wgms/file-service install --ignore-scripts --frozen-lockfile`, Prisma format, generate and migrate diff passed. `pnpm.cmd --filter @wgms/file-service --filter @wgms/gateway run` with `build`, `lint`, `typecheck` and `test --runInBand` passed (10 File and 21 Gateway tests). Prettier checked changed scripts and File package/config after formatting. A broader check also reported three unchanged File scaffold files.
+  - Disposable PostgreSQL 16 and RabbitMQ 3, synthetic identities and bytes. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with loopback service URLs including WGMS_TEST_FILE_URL and broker passed. [File checks](../infra/postgres/verify-s10-01.mjs) used real Gateway, User, Event, Guest, File and Gift's reference adapter with simulated Google IAM, GCS and scanner responses. Covered ownership, private bucket enforcement, input rejection, concurrent issuance/completion, pending and failed scans, mismatched generation, checksum, size, visibility and temporary expiry. Added the File fixture to PR checks.
+  - The first Docker build failed during the pnpm download. Retrying `docker build -f apps/file-service/Dockerfile -t wgms-file:s1001-local .` passed. `docker run --rm -i --network none wgms-file:s1001-local node --input-type=module` passed Nest startup, liveness, disabled upload guard and Prisma engine loading (expected P1001 against deliberately unreachable loopback).
+  - Dim Sareach accepted `63242b3` and authorized WG-S10-02 on 2026-12-19. Hosted CI pending. No live credentials, provider provisioning or real uploads. Verify restricted signer, rotating token, private bucket, scanner, CORS and signed request expiry before G4. Report export association remains dependent on WG-S10-03 production integration.
 
 - [ ] **WG-S10-02 — Implement signed download, deletion and storage lifecycle**
   - Priority: P1; dependencies: WG-S10-01.
   - Acceptance/evidence: Current authorization required; short expiry; retention/deletion policy enforced.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S10-02-file-lifecycle` from `63242b3`. FR-20, AC-M20, AT-12 and D12. Design 6.13 documents authenticated 60-second application links, generation-specific retrieval, deletion receipts, opt-in cleanup, evidence holds, migration and rollback. No new dependencies.
+  - Prisma format and generate, Prettier check and `pnpm.cmd --filter @wgms/file-service --filter @wgms/gateway run` with `build`, `lint`, `typecheck`, `test --runInBand` passed (13 File and 21 Gateway tests). Unit checks include actor, event, file and generation binding, tampering, the expiry boundary, report deadline and disabled cleanup.
+  - Disposable PostgreSQL 16 and RabbitMQ 3. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with loopback service URLs and broker passed. [Lifecycle checks](../infra/postgres/verify-s10-02.mjs) verified exact PNG bytes, current permissions, cross-event denial, expiry, revocation and restored access, concurrent deletion and key conflict, immediate read denial, abandoned upload removal, simulated provider failure and retry, and held Gift evidence. Temporary resources removed.
+  - Hosted CI, owner acceptance and live GCS verification remain open. No real storage deletion. Cleanup defaults off. Gift validation holds survive failed submissions pending owner reconciliation. Next after acceptance is WG-S10-03 for event and gift image integration and report downloads.
 
 - [ ] **WG-S10-03 — Integrate event/gift images and report file downloads**
   - Priority: P1; dependencies: WG-S10-02.
@@ -2560,17 +2617,17 @@ All rows are pending. Record actual result, environment, artifact, evidence and 
 - [x] AT-03 — Same idempotency key, changed amount — Conflict; original unchanged. — Result: WG-S5-08 local pass. HTTP 409 and original amount retained. Accepted with WG-S5-08 on 2026-12-15.
 - [ ] AT-04 — Two reviewers act concurrently — Only one valid transition succeeds. — Result: WG-S6-03 accepted locally, one committed decision and one conflict. Sprint verification pending.
 - [ ] AT-05 — Collector tries own verification — Denied unless approved exception policy applies. — Result: WG-S6-03/04 local pass, including all three self-decisions after resubmission. Final review pending.
-- [ ] AT-06 — Mixed KHR/USD, pending and physical gifts — Separate exact verified totals; no estimates included. — Result: WG-S5-08 local ledger pass. S5 accepted on 2026-12-15. S8 reporting reconciliation pending.
-- [ ] AT-07 — Verified correction requested then approved — Old value until approval; new value counted once; history preserved. — Result: Not run; evidence TBD.
-- [ ] AT-08 — Notification provider unavailable — Gift stays committed; failure visible and retry scheduled per policy. — Result: Not run; evidence TBD.
-- [ ] AT-09 — Duplicate domain event delivered — Reporting and notification effects deduplicated. — Result: Not run; evidence TBD.
+- [ ] AT-06 — Mixed KHR/USD, pending and physical gifts — Separate exact verified totals; no estimates included. — Result: WG-S5-08 local ledger pass. S5 accepted on 2026-12-15. WG-S8-07 local pass with USD 12.50 and KHR 41200. Pending cash and physical estimates excluded.
+- [x] AT-07 — Verified correction requested then approved — Old value until approval; new value counted once; history preserved. — Result: Passed locally 2026-12-18 under WG-S7-07. USD 7.25 until approval, then USD 8.10 once with original revision retained. Accepted locally.
+- [x] AT-08 — Notification provider unavailable — Gift stays committed; failure visible and retry scheduled per policy. — Result: Passed locally under WG-S9-08 on 2026-12-19. HTTP 503 recorded, retry scheduled, gift unchanged through recovery. Accepted locally with WG-S9-08.
+- [x] AT-09 — Duplicate domain event delivered — Reporting and notification effects deduplicated. — Result: Reporting duplicate delivery passed locally under WG-S8-01 and WG-S8-07, including RabbitMQ replay. WG-S9-08 confirmed one notification and one projection across three RabbitMQ deliveries on 2026-12-19. Accepted locally with WG-S9-08.
 - [ ] AT-10 — CSV contains invalid rows and formula text — Row errors identified; export safely escaped; approved import policy applied. — Result: Local pass for CSV preview, `D10` `PARTIAL_SUCCESS` / `ALL_OR_NOTHING` import policies, `/errors` inspection, and `sanitizeSpreadsheetCell` CSV export neutralization on 2026-12-14 (`WG-S4-04`–`07`). Review and later sprint coverage pending.
-- [ ] AT-11 — Revoked RSVP reference used — Denied; no unrelated guest information disclosed. Conditional on external RSVP approval. — Result: Not run; evidence TBD.
-- [ ] AT-12 — Signed file URL expires — Access fails; new URL requires authorization. — Result: Not run; evidence TBD.
-- [ ] AT-13 — Export requester loses assignment — Download authorization fails. — Result: Not run; evidence TBD.
+- [ ] AT-11 — Revoked RSVP reference used — Denied; no unrelated guest information disclosed. Conditional on external RSVP approval. — Result: Not applicable under D11 for the staff-only release. No external RSVP route. Reopen before enabling guest self-service. WG-S9-03 tested the staff boundary separately.
+- [ ] AT-12 — Signed file URL expires — Access fails; new URL requires authorization. — Result: Local WG-S10-02 pass on 2026-12-19. Expired link denied, existing link and reissue denied after revocation, new authorized link worked after restoration. Live storage and WG-S10-07 verification pending.
+- [ ] AT-13 — Export requester loses assignment — Download authorization fails. — Result: WG-S8-03 and WG-S8-07 passed locally for revocation before generation and download. S10 provider verification pending.
 - [ ] AT-14 — Archived event receives gift — Denied; audited reopening required. — Result: Not run; evidence TBD.
 - [ ] AT-15 — Account disabled during active session — Protected operations fail according to approved revocation contract. — Result: Not run; evidence TBD.
-- [ ] AT-16 — Report projection delayed — Freshness visible; authoritative reconciliation succeeds. — Result: Not run; evidence TBD.
+- [ ] AT-16 — Report projection delayed — Freshness visible; authoritative reconciliation succeeds. — Result: WG-S8-07 local pass. Delayed summary STALE, replayed summary UNCONFIRMED, export snapshot RECONCILED against Gift totals and versions.
 - [ ] AT-17 — Restore from backup — Recovery validated against approved RPO/RTO. — Result: Not run; evidence TBD.
 - [x] AT-18 — Mobile collection with interrupted network — Clear failure/retry state; no duplicate gift on resubmission. — Result: WG-S5-06 mobile browser and WG-S5-08 socket loss and web retry tests passed locally. Accepted with WG-S5-08 on 2026-12-15.
 - [ ] AT-19 — Keyboard-only critical workflow — All required actions usable with clear focus and labels. — Result: Not run; evidence TBD.
@@ -2623,7 +2680,7 @@ Story-level done: approved acceptance criteria met; reviewed code merged through
 - [x] G0: Approved 2026-12-10 by Dim Sareach (`WG-S0-01`–`WG-S0-08`, `WG-S0-01-readiness.md`, `WG-S0-06-provider-compatibility.md`, `ADR-001`, `ADR-002`, `ADR-003`, §9.1).
 - [x] G1: Approved 2026-12-11 by Dim Sareach (`WG-S2-01`–`WG-S2-11`, `D03`, `D04`, `verify-s2-01`–`verify-s2-10`, RabbitMQ audit outbox/inbox, and workspace CI checks).
 - [x] G2 approved 2026-12-14 by Dim Sareach (Product and QA). See WG-S4-08 and supporting WG-S3-06/07 and WG-S4-07 results.
-- [ ] G3: approval and evidence reference TBD.
+- [x] G3 approved 2026-12-18 by Dim Sareach for Product, Technical and QA. See WG-S7-08.
 - [ ] G4: approval and evidence reference TBD.
 - [ ] G5: approval and evidence reference TBD.
 - [ ] G6: approval and evidence reference TBD.
@@ -2698,6 +2755,6 @@ Before coding, read the five documents under Docs and the [root engineering guid
 
 ## 11. Status and approval
 
-Sprints 0 through 6 are accepted locally. G0 was approved on 2026-12-10, G1 on 2026-12-11 and G2 on 2026-12-14. Gates `G3`–`G7` remain open.
+Sprints 0 through 7 are accepted locally. G0 was approved on 2026-12-10, G1 on 2026-12-11 and G2 on 2026-12-14. G3 was approved on 2026-12-18. Gates `G4`–`G7` remain open.
 
 Sprint 3 began after G1 approval. SareachGenZ merged WG-S3-01 at `2b11a1d` after [CI passed](https://github.com/SareachGenZ/MSGM/actions/runs/49144374214). The project owner accepted WG-S1-08 on 2026-12-14, closing Sprint 1 with all nine tasks Done.

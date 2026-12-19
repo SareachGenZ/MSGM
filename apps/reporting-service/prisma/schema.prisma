@@ -15,3 +15,114 @@ model InboxEvent {
 
   @@id([consumer, eventId])
 }
+
+model ProjectionCheckpoint {
+  consumer  String
+  partition String
+  eventId   String   @db.Uuid
+  position  Int
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@id([consumer, partition])
+  @@index([eventId, updatedAt])
+}
+
+model GiftProjection {
+  giftId               String   @id @db.Uuid
+  eventId              String   @db.Uuid
+  aggregateVersion     Int
+  status               String
+  type                 String
+  categoryId           String?  @db.Uuid
+  categoryNameSnapshot String?
+  effectiveAmount      Decimal? @db.Decimal
+  currency             String?
+  estimateAmount       Decimal? @db.Decimal
+  estimateCurrency     String?
+  guestId              String   @db.Uuid
+  collectorId          String   @db.Uuid
+  collectedAt          DateTime @db.Timestamptz(3)
+
+  @@index([eventId, status, currency])
+  @@index([eventId, collectedAt])
+}
+
+model GuestProjection {
+  guestId          String  @id @db.Uuid
+  eventId          String  @db.Uuid
+  categoryId       String? @db.Uuid
+  attendanceStatus String?
+  archived         Boolean
+  aggregateVersion Int
+
+  @@index([eventId, categoryId])
+}
+
+enum ExportStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  EXPIRED
+}
+
+model ReportJob {
+  id            String          @id @default(uuid()) @db.Uuid
+  eventId       String          @db.Uuid
+  requestedBy   String          @db.Uuid
+  key           String          @db.Uuid
+  requestHash   String
+  filtersJson   Json
+  format        String
+  timezone      String
+  correlationId String
+  status        ExportStatus    @default(QUEUED)
+  leaseId       String?         @db.Uuid
+  leaseUntil    DateTime?       @db.Timestamptz(3)
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  snapshotAt    DateTime?       @db.Timestamptz(3)
+  expiresAt     DateTime?       @db.Timestamptz(3)
+  errorCode     String?
+  snapshot      ReportSnapshot?
+  artifact      ExportArtifact?
+
+  @@unique([eventId, key])
+  @@index([eventId, createdAt])
+  @@index([status, leaseUntil, createdAt])
+  @@index([status, expiresAt])
+}
+
+model ReportSnapshot {
+  jobId           String    @id @db.Uuid
+  job             ReportJob @relation(fields: [jobId], references: [id])
+  totalsJson      Json
+  sourceWatermark String
+  generatedAt     DateTime  @db.Timestamptz(3)
+}
+
+model ExportArtifact {
+  jobId   String    @id @db.Uuid
+  job     ReportJob @relation(fields: [jobId], references: [id])
+  content Bytes
+}
+
+model OutboxEvent {
+  id               String    @id @default(uuid()) @db.Uuid
+  eventId          String    @unique @db.Uuid
+  aggregateId      String    @db.Uuid
+  aggregateVersion Int
+  eventType        String
+  schemaVersion    Int
+  eventIdScope     String    @db.Uuid
+  correlationId    String
+  payloadJson      Json
+  occurredAt       DateTime  @db.Timestamptz(3)
+  publishedAt      DateTime? @db.Timestamptz(3)
+  attemptCount     Int       @default(0)
+  nextAttemptAt    DateTime  @default(now()) @db.Timestamptz(3)
+  leaseUntil       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([publishedAt, nextAttemptAt])
+  @@index([eventIdScope, occurredAt])
+}

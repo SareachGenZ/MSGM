@@ -66,6 +66,7 @@ export class ReconciliationController {
         eventId.toLowerCase(),
         actorId.toLowerCase(),
         correlationId,
+        headers["x-report-watermark"] === "1",
       );
     } catch (error) {
       const status = error instanceof HttpException ? error.getStatus() : 503;

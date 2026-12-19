@@ -44,7 +44,7 @@ export function eventKey(
   return ["weddings", scope.partition, scope.eventId, resource, filters] as const;
 }
 
-async function read<T>(partition: string, path: string, signal: AbortSignal): Promise<T> {
+export async function read<T>(partition: string, path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch("/api/bff/events/" + path, {
     signal,
     cache: "no-store",

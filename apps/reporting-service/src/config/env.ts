@@ -7,6 +7,13 @@ const serviceEnvSchema = z.object({
   SERVICE_NAME: z.string().min(1).default("reporting-service"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug"]).default("info"),
   DATABASE_URL: z.string().url().optional(),
+  INTERNAL_SERVICE_TOKEN: z.string().min(32).optional(),
+  USER_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  EVENT_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  GUEST_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  GIFT_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+  BROKER_URL: z.url({ protocol: /^amqps?$/ }).optional(),
+  AUDIT_SERVICE_QUEUE: z.string().min(1).default("wgms.audit.events"),
 });
 
 export type ServiceEnv = z.infer<typeof serviceEnvSchema>;
@@ -26,6 +33,13 @@ export function parseServiceEnv(
     SERVICE_NAME: rawEnv.SERVICE_NAME,
     LOG_LEVEL: rawEnv.LOG_LEVEL,
     DATABASE_URL: rawEnv.DATABASE_URL ?? rawEnv.REPORTING_DATABASE_URL,
+    INTERNAL_SERVICE_TOKEN: rawEnv.INTERNAL_SERVICE_TOKEN || undefined,
+    USER_SERVICE_ORIGIN: rawEnv.USER_SERVICE_ORIGIN || undefined,
+    EVENT_SERVICE_ORIGIN: rawEnv.EVENT_SERVICE_ORIGIN || undefined,
+    GUEST_SERVICE_ORIGIN: rawEnv.GUEST_SERVICE_ORIGIN || undefined,
+    GIFT_SERVICE_ORIGIN: rawEnv.GIFT_SERVICE_ORIGIN || undefined,
+    BROKER_URL: rawEnv.BROKER_URL || undefined,
+    AUDIT_SERVICE_QUEUE: rawEnv.AUDIT_SERVICE_QUEUE,
   });
   if (!parsed.success) {
     throw new Error("Invalid environment configuration for reporting-service");

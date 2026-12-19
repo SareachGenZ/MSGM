@@ -460,6 +460,12 @@ importers:
       '@prisma/client':
         specifier: 6.19.3
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      '@wgms/authz':
+        specifier: workspace:*
+        version: link:../../packages/authz
+      '@wgms/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -683,6 +689,12 @@ importers:
       '@prisma/client':
         specifier: 6.19.3
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      '@wgms/authz':
+        specifier: workspace:*
+        version: link:../../packages/authz
+      '@wgms/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -735,6 +747,12 @@ importers:
       '@prisma/client':
         specifier: 6.19.3
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      '@wgms/authz':
+        specifier: workspace:*
+        version: link:../../packages/authz
+      '@wgms/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -787,6 +805,18 @@ importers:
       '@prisma/client':
         specifier: 6.19.3
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      '@wgms/authz':
+        specifier: workspace:*
+        version: link:../../packages/authz
+      '@wgms/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@wgms/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
+      '@wgms/validation':
+        specifier: workspace:*
+        version: link:../../packages/validation
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2

@@ -114,6 +114,26 @@ const GUEST_EXPORT_MAX_ROWS = 10_000;
 export class GuestService {
   constructor(private readonly db: PrismaClient) {}
 
+  async dashboardCounts(eventId: string) {
+    const groups = await this.db.guest.groupBy({
+      by: ["expectedAttendanceStatus"],
+      where: { eventId, archivedAt: null },
+      _count: { _all: true },
+    });
+    const count = (status: "ACCEPTED" | "PENDING") =>
+      groups.find((row) => row.expectedAttendanceStatus === status)?._count._all ?? 0;
+    return {
+      eventId,
+      registered: groups.reduce((sum, row) => sum + row._count._all, 0),
+      confirmed: count("ACCEPTED"),
+      pendingRsvps: count("PENDING"),
+    };
+  }
+
+  reportCategories(eventId: string) {
+    return this.db.guest.findMany({ where: { eventId }, select: { id: true, categoryId: true } });
+  }
+
   private buildListWhere(
     eventId: string,
     filters: {

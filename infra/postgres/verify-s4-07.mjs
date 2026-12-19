@@ -157,6 +157,7 @@ async function main() {
     ids.platformAdminOnly,
   ];
   const spawned = [];
+  let files;
 
   try {
     const eventsCreatePerm = await userPrisma.permission.findUniqueOrThrow({
@@ -310,7 +311,7 @@ async function main() {
     ]);
 
     const giftEnabled = !!process.env.WGMS_TEST_GIFT_URL;
-    let giftOrigin, collectionOrigin;
+    let giftOrigin, collectionOrigin, reportingOrigin;
     if (giftEnabled) {
       const collectionPort = await reservePort();
       const giftPort = await reservePort();
@@ -320,11 +321,15 @@ async function main() {
         HOST: "127.0.0.1",
         INTERNAL_SERVICE_TOKEN: internalToken,
       };
-      for (const name of ["collection", "gift"]) {
-        const port = name === "collection" ? collectionPort : giftPort;
+      const names = ["collection", "gift"];
+      if (process.env.WGMS_TEST_REPORTING_URL) names.push("reporting");
+      for (const name of names) {
+        const port =
+          name === "collection" ? collectionPort : name === "gift" ? giftPort : await reservePort();
         const cwd = resolve("apps/" + name + "-service");
         const proc = startProcess(name, cwd, [resolve(cwd, "dist/main.js")], {
           ...shared,
+          NODE_ENV: name === "reporting" ? "test" : shared.NODE_ENV,
           PORT: String(port),
           [name.toUpperCase() + "_DATABASE_URL"]: requireRuntimeUrl(name),
           USER_SERVICE_ORIGIN: userOrigin,
@@ -338,7 +343,87 @@ async function main() {
         await waitForReady(proc, origin + "/health/ready");
         if (name === "gift") giftOrigin = origin;
         if (name === "collection") collectionOrigin = origin;
+        if (name === "reporting") reportingOrigin = origin;
       }
+    }
+    let invitationOrigin, auditOrigin;
+    const broker = process.env.WGMS_TEST_BROKER_URL;
+    const auditQueue = "wgms.audit.rsvp." + randomUUID();
+    if (broker) {
+      const url = new URL(broker);
+      assert.equal(url.protocol, "amqp:");
+      assert.equal(url.hostname, "127.0.0.1");
+      assert.equal(url.username, "wgms_local");
+    }
+    if (broker && process.env.WGMS_TEST_INVITATION_URL) {
+      const port = await reservePort();
+      const cwd = resolve("apps/audit-service");
+      const proc = startProcess("audit", cwd, [resolve(cwd, "dist/main.js")], {
+        NODE_ENV: "production",
+        HOST: "127.0.0.1",
+        PORT: String(port),
+        INTERNAL_SERVICE_TOKEN: internalToken,
+        USER_SERVICE_ORIGIN: userOrigin,
+        BROKER_URL: broker,
+        AUDIT_SERVICE_QUEUE: auditQueue,
+        AUDIT_DATABASE_URL: requireRuntimeUrl("audit"),
+      });
+      spawned.push(proc);
+      auditOrigin = "http://127.0.0.1:" + port;
+      await waitForReady(proc, auditOrigin + "/health/ready");
+    }
+    if (process.env.WGMS_TEST_INVITATION_URL) {
+      const port = await reservePort();
+      const cwd = resolve("apps/invitation-service");
+      const proc = startProcess("invitation", cwd, [resolve(cwd, "dist/main.js")], {
+        NODE_ENV: "production",
+        HOST: "127.0.0.1",
+        PORT: String(port),
+        INTERNAL_SERVICE_TOKEN: internalToken,
+        USER_SERVICE_ORIGIN: userOrigin,
+        EVENT_SERVICE_ORIGIN: eventOrigin,
+        GUEST_SERVICE_ORIGIN: guestOrigin,
+        BROKER_URL: broker ?? "",
+        AUDIT_SERVICE_QUEUE: auditQueue,
+        INVITATION_DATABASE_URL: requireRuntimeUrl("invitation"),
+      });
+      spawned.push(proc);
+      invitationOrigin = "http://127.0.0.1:" + port;
+      await waitForReady(proc, invitationOrigin + "/health/ready");
+    }
+    let notificationOrigin, notificationProcess;
+    const webhookSecret = "whsec_" + randomBytes(32).toString("base64");
+    if (process.env.WGMS_TEST_NOTIFICATION_URL) {
+      const port = await reservePort();
+      const cwd = resolve("apps/notification-service");
+      const proc = startProcess("notification", cwd, [resolve(cwd, "dist/main.js")], {
+        NODE_ENV: "production",
+        HOST: "127.0.0.1",
+        PORT: String(port),
+        INTERNAL_SERVICE_TOKEN: internalToken,
+        USER_SERVICE_ORIGIN: userOrigin,
+        NOTIFICATION_DATABASE_URL: requireRuntimeUrl("notification"),
+        BROKER_URL: broker ?? "",
+        NOTIFICATION_EMAIL_ENABLED: "false",
+        RESEND_WEBHOOK_SECRET: webhookSecret,
+        RESEND_API_KEY: "",
+        EMAIL_FROM: "",
+        RESEND_VERIFIED_DOMAIN: "",
+      });
+      spawned.push(proc);
+      notificationOrigin = "http://127.0.0.1:" + port;
+      notificationProcess = proc;
+      await waitForReady(proc, notificationOrigin + "/health/ready");
+    }
+    if (process.env.WGMS_TEST_FILE_URL) {
+      const { startFiles } = await import("./verify-s10-01.mjs");
+      files = await startFiles({
+        url: requireRuntimeUrl("file"),
+        userOrigin,
+        eventOrigin,
+        guestOrigin,
+        internalToken,
+      });
     }
     const gatewayProc = startProcess(
       "gateway",
@@ -355,6 +440,12 @@ async function main() {
         EVENT_SERVICE_ORIGIN: eventOrigin,
         GUEST_SERVICE_ORIGIN: guestOrigin,
         GIFT_SERVICE_ORIGIN: giftOrigin,
+        FILE_SERVICE_ORIGIN: files?.origin ?? "",
+        AUDIT_SERVICE_ORIGIN: auditOrigin,
+        NOTIFICATION_SERVICE_ORIGIN: notificationOrigin,
+        RESEND_WEBHOOK_ENABLED: notificationOrigin ? "true" : "false",
+        INVITATION_SERVICE_ORIGIN: invitationOrigin,
+        REPORTING_SERVICE_ORIGIN: reportingOrigin,
         COLLECTION_SERVICE_ORIGIN: collectionOrigin,
         JWKS_URL: `${authOrigin}/.well-known/jwks.json`,
         JWT_ISSUER: authOrigin,
@@ -454,6 +545,42 @@ async function main() {
       await refresh(sessions[key]);
     }
 
+    if (notificationOrigin) {
+      const { verifyInbox } = await import("./verify-s9-04.mjs");
+      await verifyInbox({
+        api,
+        ids,
+        tok,
+        evA,
+        evB,
+        origin: notificationOrigin,
+        url: requireRuntimeUrl("notification"),
+        userPrisma,
+      });
+      const { verifyMail } = await import("./verify-s9-05.mjs");
+      await verifyMail({
+        webhookSecret,
+        gatewayOrigin,
+        userOrigin,
+        internalToken,
+        evA,
+        evB,
+        ids,
+        url: requireRuntimeUrl("notification"),
+      });
+      if (broker) {
+        const { verifyNotifications } = await import("./verify-s9-06.mjs");
+        await verifyNotifications({
+          broker,
+          userOrigin,
+          internalToken,
+          ids,
+          evA,
+          evB,
+          url: requireRuntimeUrl("notification"),
+        });
+      }
+    }
     // 1. Seed Event A taxonomy + guests + formula payload and isolated Event B guest
     const catFamA = (
       await api(tok.ownerA, "POST", `/events/${evA}/guest-categories`, { name: "Family" })
@@ -478,6 +605,9 @@ async function main() {
       200,
     );
 
+    if (files)
+      await files.verify({ api, tok, ids, evA, evB, guestId: g1.id, gatewayOrigin, userPrisma });
+
     const importCsv =
       "\uFEFFname,phone,email,category,companionCount,expectedAttendance,notes\r\n" +
       "Sokha Chanthou,+855 12 111 222,sokha.dup@example.test,Family,1,ACCEPTED,=CMD|calc\r\n" +
@@ -493,12 +623,26 @@ async function main() {
     assert.equal(importRes.status, 201);
     assert.equal(importRes.json.data.status, "PARTIAL_SUCCESS");
 
-    await api(tok.ownerB, "POST", `/events/${evB}/guests`, {
+    const betaGuest = await api(tok.ownerB, "POST", `/events/${evB}/guests`, {
       name: "Confidential Beta Guest",
       categoryId: catBeta.id,
       email: "beta@example.test",
     });
 
+    if (invitationOrigin) {
+      const { verifyInvitations } = await import("./verify-s9-01.mjs");
+      await verifyInvitations({
+        api,
+        tok,
+        eventId: evA,
+        other: evB,
+        guestId: g1.id,
+        foreign: betaGuest.json.data.id,
+        actorId: ids.ownerA,
+        origin: invitationOrigin,
+        url: requireRuntimeUrl("invitation"),
+      });
+    }
     // 2. Unauthenticated web SSR routes redirect to /login and BFF rejects with 401
     for (const protectedPath of [
       `/events/${evA}/guests`,
@@ -529,6 +673,19 @@ async function main() {
     const webCollector = await webAuth(emails[ids.collector]);
     const webViewer = await webAuth(emails[ids.viewer]);
     const webAdmin = await webAuth(emails[ids.platformAdminOnly]);
+    if (invitationOrigin && notificationOrigin) {
+      const { verifyCommunicationWeb } = await import("./verify-s9-07.mjs");
+      await verifyCommunicationWeb({
+        webOrigin,
+        webOwnerA,
+        webOwnerB,
+        webCollector,
+        evA,
+        guestId: g1.id,
+        actorId: ids.ownerA,
+        url: requireRuntimeUrl("invitation"),
+      });
+    }
 
     async function bff(user, path, overridePartition) {
       const response = await fetch(`${webOrigin}/api/bff/guests/${path}`, {
@@ -660,6 +817,29 @@ async function main() {
         evA,
       });
     }
+    if (reportingOrigin) {
+      const { verifyReportWeb } = await import("./verify-s8-04.mjs");
+      await verifyReportWeb({ webOrigin, evA, guestId: g1.id, webOwnerA, webCollector, webViewer });
+      if (broker && notificationProcess) {
+        const { verifyGiftOutage } = await import("./verify-s9-08.mjs");
+        // Leave the durable queue in place and resume with a manually driven worker.
+        await stopProcess(notificationProcess);
+        await verifyGiftOutage({
+          broker,
+          userOrigin,
+          internalToken,
+          webOrigin,
+          webOwnerA,
+          webCollector,
+          eventId: evA,
+          guestId: g1.id,
+          collectorId: ids.collector,
+          giftUrl: requireRuntimeUrl("gift"),
+          reportingUrl: requireRuntimeUrl("reporting"),
+          notificationUrl: requireRuntimeUrl("notification"),
+        });
+      }
+    }
     // 4. Audit outbox PII safety across guest workflows
     const outboxRows = await guestPrisma.outboxEvent.findMany({ where: { eventIdScope: evA } });
     assert.ok(outboxRows.length >= 4);
@@ -675,6 +855,7 @@ async function main() {
     );
   } finally {
     await Promise.all(spawned.map(stopProcess));
+    await files?.close();
     await userPrisma.eventAssignment.deleteMany({ where: { userId: { in: syntheticUserIds } } });
     await userPrisma.platformRole.deleteMany({ where: { userId: { in: syntheticUserIds } } });
     await userPrisma.user.deleteMany({ where: { id: { in: syntheticUserIds } } });

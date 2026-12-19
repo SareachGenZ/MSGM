@@ -314,6 +314,7 @@ describe("AccountLifecycleService, ActionTokens, and Mail Adapters (WG-S2-02)", 
     }
   });
 
+  // Multiple real Argon2 operations and HTTP round trips share this test budget on CI.
   it("enforces admin/invite registration, single-use expiring tokens, and enumeration-safe reset HTTP flows", async () => {
     const env: ServiceEnv = parseServiceEnv({
       NODE_ENV: "test",
@@ -564,5 +565,5 @@ describe("AccountLifecycleService, ActionTokens, and Mail Adapters (WG-S2-02)", 
       await app.close();
       logSpy.mockRestore();
     }
-  });
+  }, 30_000);
 });

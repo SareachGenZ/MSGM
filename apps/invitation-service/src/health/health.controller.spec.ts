@@ -14,6 +14,15 @@ describe("invitation-service health and env", () => {
     );
   });
 
+  it("requires authorization and reference dependencies in production", () => {
+    expect(() =>
+      parseServiceEnv({
+        NODE_ENV: "production",
+        INVITATION_DATABASE_URL: "postgresql://localhost/test",
+      }),
+    ).toThrow("authorization and validation");
+  });
+
   it("returns liveness and readiness status without leaking secrets", () => {
     const env = parseServiceEnv({ NODE_ENV: "test" });
     const controller = new HealthController(env);

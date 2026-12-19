@@ -390,7 +390,7 @@ async function main() {
       invitationOrigin = "http://127.0.0.1:" + port;
       await waitForReady(proc, invitationOrigin + "/health/ready");
     }
-    let notificationOrigin;
+    let notificationOrigin, notificationProcess;
     const webhookSecret = "whsec_" + randomBytes(32).toString("base64");
     if (process.env.WGMS_TEST_NOTIFICATION_URL) {
       const port = await reservePort();
@@ -411,6 +411,7 @@ async function main() {
       });
       spawned.push(proc);
       notificationOrigin = "http://127.0.0.1:" + port;
+      notificationProcess = proc;
       await waitForReady(proc, notificationOrigin + "/health/ready");
     }
     const gatewayProc = startProcess(
@@ -804,6 +805,25 @@ async function main() {
     if (reportingOrigin) {
       const { verifyReportWeb } = await import("./verify-s8-04.mjs");
       await verifyReportWeb({ webOrigin, evA, guestId: g1.id, webOwnerA, webCollector, webViewer });
+      if (broker && notificationProcess) {
+        const { verifyGiftOutage } = await import("./verify-s9-08.mjs");
+        // Leave the durable queue in place and resume with a manually driven worker.
+        await stopProcess(notificationProcess);
+        await verifyGiftOutage({
+          broker,
+          userOrigin,
+          internalToken,
+          webOrigin,
+          webOwnerA,
+          webCollector,
+          eventId: evA,
+          guestId: g1.id,
+          collectorId: ids.collector,
+          giftUrl: requireRuntimeUrl("gift"),
+          reportingUrl: requireRuntimeUrl("reporting"),
+          notificationUrl: requireRuntimeUrl("notification"),
+        });
+      }
     }
     // 4. Audit outbox PII safety across guest workflows
     const outboxRows = await guestPrisma.outboxEvent.findMany({ where: { eventIdScope: evA } });

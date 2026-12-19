@@ -38,6 +38,7 @@ interface RoutePolicy {
     | "event"
     | "guest"
     | "gift"
+    | "file"
     | "collection"
     | "notification"
     | "invitation"
@@ -316,6 +317,11 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
       };
     }
     if (
+      upperMethod === "POST" &&
+      /^\/files\/(?:upload-intents|[a-f0-9-]{36}\/complete)$/i.test(subPath)
+    )
+      return { scope: "EVENT", routeEventId, requiredPermission: "files.upload", upstream: "file" };
+    if (
       (upperMethod === "GET" &&
         /^\/invitations\/[a-f0-9-]{36}\/rsvp(?:\/history)?$/i.test(subPath)) ||
       (upperMethod === "PUT" && /^\/invitations\/[a-f0-9-]{36}\/rsvp$/i.test(subPath))
@@ -549,6 +555,7 @@ export class GatewayProxyService {
     // A signing key alone cannot confirm a collector's session is still active.
     if (
       (policy.upstream === "notification" ||
+        policy.upstream === "file" ||
         policy.upstream === "gift" ||
         policy.upstream === "collection" ||
         policy.requiredPermission === "collection.assign") &&
@@ -593,6 +600,7 @@ export class GatewayProxyService {
       audit: [this.env.AUDIT_SERVICE_ORIGIN, "Audit"],
       notification: [this.env.NOTIFICATION_SERVICE_ORIGIN, "Notification"],
       invitation: [this.env.INVITATION_SERVICE_ORIGIN, "Invitation"],
+      file: [this.env.FILE_SERVICE_ORIGIN, "File"],
       reporting: [this.env.REPORTING_SERVICE_ORIGIN, "Reporting"],
       collection: [this.env.COLLECTION_SERVICE_ORIGIN, "Collection"],
       gift: [this.env.GIFT_SERVICE_ORIGIN, "Gift"],

@@ -599,6 +599,25 @@ The protected `/notifications` page lists personal messages and unread counts, s
 
 The web handler at `/api/bff/communications/{...parts}` maps only allowlisted paths to Gateway. It validates the signed-in session partition, origin on writes, command key, inputs, response fields and scoped identifiers. Responses are private and uncached. Retries of unchanged input reuse the key while the form remains mounted. Deployment requires the existing Gateway, Invitation and Notification APIs. Roll back the web release independently without changing stored state.
 
+### 6.12 Private upload intents (WG-S10-01)
+
+The Gateway exposes only the two upload commands below. Both require a signed-in session, current wedding membership, `files.upload`, a UUID Idempotency-Key and the owner permission below. File verifies the internal bearer and actor, checks with User and Event and rejects archived or cancelled weddings. It repeats authorization before release. Clients cannot supply an object key, uploader or storage URL.
+
+| Owner type | ownerId and additional check |
+| --- | --- |
+| EVENT | Route wedding UUID, events.update |
+| GUEST | Active guest in the same wedding, guests.write |
+| GIFT | Future physical gift submission key, gifts.submit. Gift retains the authoritative file links on submission. |
+| REPORT | Successful, unexpired export belonging to the requester, reports.export and Reporting authorization. Production report integration remains WG-S10-03. |
+
+1. POST `/api/v1/events/{eventId}/files/upload-intents` with ownerType, ownerId, mimeType, sizeBytes and checksum (64 hexadecimal SHA-256 characters). D12 permits JPEG, PNG, WebP and PDF from 1 through 10,485,760 bytes. A 201 response includes fileId, expiresAt, uploadUrl, uploadExpiresAt and headers. Retrying identical input while in INTENT renews only the signed URL within the original deadline. A conflicting input returns 409.
+2. PUT the exact bytes directly to the [GCS V4 signed URL](https://cloud.google.com/storage/docs/access-control/signing-urls-manually) using the returned headers. The signature binds the method, random path, host, exact length, MIME type and [create-only generation precondition](https://cloud.google.com/storage/docs/xml-api/reference-headers#xgoogifgenerationmatch). The client must supply a body of known length. Do not log the URL. Local implementation defaults for review are a five-minute maximum signature, a fifteen-minute intent and a one-hour READY window for temporary gift references.
+3. POST `/api/v1/events/{eventId}/files/{fileId}/complete` with an empty JSON object. File checks [object metadata and generation-specific media](https://cloud.google.com/storage/docs/json_api/v1/objects/get), length, digest and format markers. A separate trusted scanner must validate the entire file and write `verdicts/{fileId}/{generation}.json` containing generation as a string, sha256, mimeType and boolean clean. The object to scan is `uploads/{fileId}`. Only the scanner may create verdicts. No verdict means UPLOADED and 409 pending retry. A missing object also returns 409. A negative or inconsistent verdict or invalid file is quarantined (422). Dependency errors fail closed. READY returns 200 with fileId and status. The same completion key replays the receipt. A competing key cannot complete twice. Expired intents return 410.
+
+Gift calls `POST /internal/events/{eventId}/gift-files/validate` with the internal bearer and actorId, submissionKey and 1–10 distinct fileIds. Only unexpired READY records matching all scope fields are returned. No key or URL is included. A temporary reference expiry must never delete committed gift evidence. Reconciliation, download and deletion belong to WG-S10-02/03.
+
+**Rollout.** Apply `20261219030000_private_upload_intents` to the File database and regenerate Prisma. Require an isolated bucket with enforced public access prevention and uniform bucket-level access. The File runtime reads bucket policy, uploads and verdicts and invokes [IAM signBlob](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/signBlob) on a dedicated signer restricted to object creation under uploads/. Configure GCS_BUCKET, GCS_SIGNER_EMAIL and GCS_TOKEN_FILE (a mounted, externally refreshed short-lived OAuth access token). Configure private User, Event, Guest and Reporting origins as needed. Restrict upload CORS to approved origins. Verify scanner isolation, token refresh, IAM, genuine signed requests and expiry with synthetic staging data before enabling FILE_SERVICE_ORIGIN in Gateway and Gift. Roll back by disabling those origins, retaining metadata and objects and allowing outstanding signatures to expire. No automatic bucket, IAM or scanner provisioning.
+
 ## 7. Authentication and authorization design
 
 ```mermaid

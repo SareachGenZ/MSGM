@@ -157,6 +157,7 @@ async function main() {
     ids.platformAdminOnly,
   ];
   const spawned = [];
+  let files;
 
   try {
     const eventsCreatePerm = await userPrisma.permission.findUniqueOrThrow({
@@ -414,6 +415,16 @@ async function main() {
       notificationProcess = proc;
       await waitForReady(proc, notificationOrigin + "/health/ready");
     }
+    if (process.env.WGMS_TEST_FILE_URL) {
+      const { startFiles } = await import("./verify-s10-01.mjs");
+      files = await startFiles({
+        url: requireRuntimeUrl("file"),
+        userOrigin,
+        eventOrigin,
+        guestOrigin,
+        internalToken,
+      });
+    }
     const gatewayProc = startProcess(
       "gateway",
       resolve(process.cwd(), "apps/gateway"),
@@ -429,6 +440,7 @@ async function main() {
         EVENT_SERVICE_ORIGIN: eventOrigin,
         GUEST_SERVICE_ORIGIN: guestOrigin,
         GIFT_SERVICE_ORIGIN: giftOrigin,
+        FILE_SERVICE_ORIGIN: files?.origin ?? "",
         AUDIT_SERVICE_ORIGIN: auditOrigin,
         NOTIFICATION_SERVICE_ORIGIN: notificationOrigin,
         RESEND_WEBHOOK_ENABLED: notificationOrigin ? "true" : "false",
@@ -592,6 +604,8 @@ async function main() {
         .status,
       200,
     );
+
+    if (files) await files.verify({ api, tok, ids, evA, evB, guestId: g1.id });
 
     const importCsv =
       "\uFEFFname,phone,email,category,companionCount,expectedAttendance,notes\r\n" +
@@ -840,6 +854,7 @@ async function main() {
     );
   } finally {
     await Promise.all(spawned.map(stopProcess));
+    await files?.close();
     await userPrisma.eventAssignment.deleteMany({ where: { userId: { in: syntheticUserIds } } });
     await userPrisma.platformRole.deleteMany({ where: { userId: { in: syntheticUserIds } } });
     await userPrisma.user.deleteMany({ where: { id: { in: syntheticUserIds } } });

@@ -65,10 +65,11 @@ jobs:
           source apps/gift-service/.env.runtime.local
           source apps/collection-service/.env.runtime.local
           source apps/audit-service/.env.runtime.local
+          source apps/file-service/.env.runtime.local
           source apps/notification-service/.env.runtime.local
           source apps/invitation-service/.env.runtime.local
           source apps/reporting-service/.env.runtime.local
-          pnpm --filter "@wgms/notification-service..." --filter "@wgms/invitation-service..." --filter "@wgms/reporting-service..." run build
+          pnpm --filter "@wgms/file-service..." --filter "@wgms/notification-service..." --filter "@wgms/invitation-service..." --filter "@wgms/reporting-service..." run build
           pnpm --filter "@wgms/gift-service..." --filter "@wgms/collection-service..." --filter "@wgms/audit-service..." run build
           WGMS_TEST_BROKER_URL="amqp://wgms_local:$LOCAL_RABBITMQ_PASSWORD@127.0.0.1:5672" WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" WGMS_TEST_AUDIT_URL="$AUDIT_DATABASE_URL" node infra/postgres/verify-s7-05.mjs
           WGMS_TEST_BROKER_URL="amqp://wgms_local:$LOCAL_RABBITMQ_PASSWORD@127.0.0.1:5672" WGMS_TEST_REPORTING_URL="$REPORTING_DATABASE_URL" node infra/postgres/verify-s8-01.mjs
@@ -87,7 +88,7 @@ jobs:
           WGMS_TEST_AUTH_URL="$AUTH_DATABASE_URL" WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" WGMS_TEST_USER_URL="$USER_DATABASE_URL" WGMS_TEST_GUEST_URL="$GUEST_DATABASE_URL" node infra/postgres/verify-s4-03.mjs
           WGMS_TEST_AUTH_URL="$AUTH_DATABASE_URL" WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" WGMS_TEST_USER_URL="$USER_DATABASE_URL" WGMS_TEST_GUEST_URL="$GUEST_DATABASE_URL" node infra/postgres/verify-s4-04.mjs
           WGMS_TEST_AUTH_URL="$AUTH_DATABASE_URL" WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" WGMS_TEST_USER_URL="$USER_DATABASE_URL" WGMS_TEST_GUEST_URL="$GUEST_DATABASE_URL" node infra/postgres/verify-s4-05.mjs
-          WGMS_TEST_AUTH_URL="$AUTH_DATABASE_URL" WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" WGMS_TEST_USER_URL="$USER_DATABASE_URL" WGMS_TEST_GUEST_URL="$GUEST_DATABASE_URL" WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" WGMS_TEST_COLLECTION_URL="$COLLECTION_DATABASE_URL" WGMS_TEST_REPORTING_URL="$REPORTING_DATABASE_URL" WGMS_TEST_NOTIFICATION_URL="$NOTIFICATION_DATABASE_URL" WGMS_TEST_INVITATION_URL="$INVITATION_DATABASE_URL" WGMS_TEST_BROKER_URL="amqp://wgms_local:$LOCAL_RABBITMQ_PASSWORD@127.0.0.1:5672" WGMS_TEST_AUDIT_URL="$AUDIT_DATABASE_URL" node infra/postgres/verify-s4-07.mjs
+          WGMS_TEST_AUTH_URL="$AUTH_DATABASE_URL" WGMS_TEST_EVENT_URL="$EVENT_DATABASE_URL" WGMS_TEST_USER_URL="$USER_DATABASE_URL" WGMS_TEST_GUEST_URL="$GUEST_DATABASE_URL" WGMS_TEST_GIFT_URL="$GIFT_DATABASE_URL" WGMS_TEST_COLLECTION_URL="$COLLECTION_DATABASE_URL" WGMS_TEST_REPORTING_URL="$REPORTING_DATABASE_URL" WGMS_TEST_FILE_URL="$FILE_DATABASE_URL" WGMS_TEST_NOTIFICATION_URL="$NOTIFICATION_DATABASE_URL" WGMS_TEST_INVITATION_URL="$INVITATION_DATABASE_URL" WGMS_TEST_BROKER_URL="amqp://wgms_local:$LOCAL_RABBITMQ_PASSWORD@127.0.0.1:5672" WGMS_TEST_AUDIT_URL="$AUDIT_DATABASE_URL" node infra/postgres/verify-s4-07.mjs
       - run: pnpm run format:check
       - run: pnpm run build
       - run: pnpm run lint

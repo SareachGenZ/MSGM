@@ -1,0 +1,100 @@
+.mail-row,
+.mail-settings {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.15rem 1.4rem;
+  flex-wrap: wrap;
+}
+.mail-item + .mail-item,
+.mail-controls section,
+.mail-settings {
+  border-top: 1px solid var(--rule);
+}
+.mail-controls {
+  padding: 0 1.4rem 1.4rem;
+}
+button.mail-row:hover,
+button.mail-row[aria-expanded="true"],
+.mail-item[data-unread="true"] {
+  background: color-mix(in srgb, var(--ink) 5%, var(--surface));
+}
+button.mail-row[aria-expanded="true"] {
+  margin-bottom: 1rem;
+}
+.mail-badge {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 10%, var(--surface));
+  border-radius: 1rem;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8rem;
+  text-transform: capitalize;
+}
+.mail-badge:is([data-state="DELIVERED"], [data-state="VIEWED"]) {
+  background: color-mix(in srgb, #16a34a 16%, var(--surface));
+  color: color-mix(in srgb, #16a34a 50%, var(--foreground));
+}
+.mail-badge[data-state="FAILED"] {
+  background: color-mix(in srgb, #ef4444 15%, var(--surface));
+}
+.mail-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+}
+[data-unread="true"] .mail-dot {
+  background: var(--ink);
+}
+.mail-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem 5rem;
+  justify-items: center;
+  font-size: 0.9rem;
+}
+.mail-settings > :first-child {
+  justify-self: start;
+}
+.mail-switch {
+  display: flex;
+  align-items: center;
+  width: 46px;
+  height: 44px;
+  position: relative;
+}
+.mail-switch::before {
+  content: "";
+  position: absolute;
+  inset: 9px 0;
+  background: var(--text-muted);
+  border-radius: 1rem;
+}
+.mail-switch span {
+  position: relative;
+  background: white;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  left: 3px;
+}
+.mail-switch[aria-checked="true"]::before {
+  background: var(--wine);
+}
+.mail-switch[aria-checked="true"] span {
+  left: 23px;
+}
+@media (max-width: 540px) {
+  .mail-row,
+  .mail-settings {
+    gap: 0.55rem;
+    padding: 1rem;
+  }
+  .mail-row > .flex-1 {
+    flex-basis: 100%;
+  }
+  .mail-settings {
+    grid-template-columns: minmax(0, 1fr) 3.5rem 3.5rem;
+  }
+  .mail-controls {
+    padding: 0 1rem 1rem;
+  }
+}

@@ -589,6 +589,16 @@ Each message records a historical activity. Distinct event IDs do not overwrite 
 
 Existing rows remain visible by default. Email-only rows are excluded from lists, counts, cursors and read commands. Email requires both explicit opt-in and enabled dispatch at consumption time. Enabling mail later does not backfill old events. No source payload, guest information or action links are copied. This subscription covers staff notifications and account alerts. Guest delivery and the separate wedding creation publisher are outside WG-S9-06.
 
+### 6.11 Staff invitations and personal inbox (WG-S9-07)
+
+The protected wedding navigation exposes `/events/{id}/invitations` to members with invitations.manage. Guest lookup requires guests.read. Staff can create a draft, view its one-time reference and QR, replace the code, queue email, retry after a delivery outcome or cancel. Only a trusted delivery outcome can advance a queued attempt. A queued command does not prove provider delivery. The reference remains in component memory and disappears on dismissal or navigation. No guest-facing route is enabled.
+
+Staff with rsvp.read can filter non-revoked invitations by response and view counts, notes and revision history. The editor additionally requires rsvp.write and uses the RSVP version separately from the delivery version. Expired and revoked invitations cannot accept new responses. Archived or cancelled weddings are read-only.
+
+The protected `/notifications` page lists personal messages and unread counts, supports marking one or all as read and updates future delivery preferences. Auth retains control of account invitations and password reset emails.
+
+The web handler at `/api/bff/communications/{...parts}` maps only allowlisted paths to Gateway. It validates the signed-in session partition, origin on writes, command key, inputs, response fields and scoped identifiers. Responses are private and uncached. Retries of unchanged input reuse the key while the form remains mounted. Deployment requires the existing Gateway, Invitation and Notification APIs. Roll back the web release independently without changing stored state.
+
 ## 7. Authentication and authorization design
 
 ```mermaid

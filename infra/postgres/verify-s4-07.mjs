@@ -657,6 +657,19 @@ async function main() {
     const webCollector = await webAuth(emails[ids.collector]);
     const webViewer = await webAuth(emails[ids.viewer]);
     const webAdmin = await webAuth(emails[ids.platformAdminOnly]);
+    if (invitationOrigin && notificationOrigin) {
+      const { verifyCommunicationWeb } = await import("./verify-s9-07.mjs");
+      await verifyCommunicationWeb({
+        webOrigin,
+        webOwnerA,
+        webOwnerB,
+        webCollector,
+        evA,
+        guestId: g1.id,
+        actorId: ids.ownerA,
+        url: requireRuntimeUrl("invitation"),
+      });
+    }
 
     async function bff(user, path, overridePartition) {
       const response = await fetch(`${webOrigin}/api/bff/guests/${path}`, {

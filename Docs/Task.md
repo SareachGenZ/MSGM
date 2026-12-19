@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 8 are accepted locally. Gates `G0` through `G3` are approved. Sprint 9 is active with WG-S9-06 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 8 are accepted locally. Gates `G0` through `G3` are approved. Sprint 9 is active with WG-S9-07 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -1222,17 +1222,20 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - Docker was initially stopped. Started Docker Desktop and ran `pnpm.cmd -r --if-present run db:migrate` on disposable PostgreSQL 16 with separate service roles. [Synthetic delivery checks](../infra/postgres/verify-s9-05.mjs) in `node infra/postgres/verify-s4-07.mjs` with loopback service URLs and RabbitMQ 3 passed for opt-in, event isolation, concurrent claims, stable retry key and body, provider outage, five-retry cap, signed raw bytes, expiry, tampering, replay and out-of-order status.
   - Dim Sareach accepted `2232468` and authorized WG-S9-06 on 2026-12-19. Hosted CI pending. Live G4 checks require domain verification, quota confirmation and approved provider configuration. No external mail or webhook registration. End-to-end gift outage and duplicate event coverage remain in WG-S9-08.
 
-- [ ] **WG-S9-06 — Connect invitation, authentication and gift event notifications**
+- [x] **WG-S9-06 — Connect invitation, authentication and gift event notifications**
   - Priority: P1; dependencies: WG-S9-01, WG-S9-05.
   - Acceptance/evidence: No duplicate notifications on replay; email contains minimal approved information.
   - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-06-event-notifications` from `2232468`. FR-17, AC-M17, AT-09, ADR-003. Design 6.10 documents Notification's RabbitMQ bindings, recipients, channel decisions, migration and rollback. Auth retains one-time email. No live mail, new external dependency or public route.
   - Local pnpm store access and offline metadata errors, a registry disconnect and an unsupported fetch option were resolved by linking the existing @wgms/observability workspace locally and retrying `pnpm.cmd --filter @wgms/notification-service install --ignore-scripts --frozen-lockfile`. Policy checks passed. Prisma client generation, Notification `tsc -p tsconfig.json`, `eslint .`, `tsc -p tsconfig.json --noEmit`, `jest --runInBand` (23 tests in four suites) and Prettier check on changed scripts passed.
-  - Ran `node node_modules/prisma/build/index.js migrate deploy` per service against disposable PostgreSQL 16. [Notification checks](../infra/postgres/verify-s9-06.mjs) via `node infra/postgres/verify-s4-07.mjs` with loopback service roles and RabbitMQ 3 passed. Synthetic broker replay, cross-event denial, scheduling rollback, concurrent retry, email-only isolation, preference changes and fixed email content verified. Hosted CI and owner acceptance pending. Next is WG-S9-07 after review. Full gift/provider outage coverage remains WG-S9-08. Live provider prerequisites remain open for G4.
+  - Ran `node node_modules/prisma/build/index.js migrate deploy` per service against disposable PostgreSQL 16. [Notification checks](../infra/postgres/verify-s9-06.mjs) via `node infra/postgres/verify-s4-07.mjs` with loopback service roles and RabbitMQ 3 passed. Synthetic broker replay, cross-event denial, scheduling rollback, concurrent retry, email-only isolation, preference changes and fixed email content verified. Dim Sareach accepted `a2c9fdd` and authorized WG-S9-07 on 2026-12-19. Hosted CI pending. Full gift/provider outage coverage remains WG-S9-08. Live provider prerequisites remain open for G4.
 
 - [ ] **WG-S9-07 — Build invitation, RSVP and notification UI**
   - Priority: P1; dependencies: WG-S9-02, WG-S9-03, WG-S9-06.
   - Acceptance/evidence: Authorized send/resend/cancel, staff RSVP and status views; external route only if approved.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-07-invitation-notification-ui` from `a2c9fdd`. FR-08/09/17, AC-M08/09/17, D11 and D15. Design 6.11 covers protected wedding navigation, invitation and RSVP screens, personal inbox and web handler. No new dependencies, migration or guest route.
+  - Local `pnpm.cmd --filter @wgms/web run` with `build`, `lint`, `typecheck` and `test --runInBand` passed (75 tests, 17 suites). Fixed initial TypeScript return and optional path errors and ESLint pagination assertions. Prettier checked changed web and integration files. Jest reported the existing module-type warning in bff-token-store.ts.
+  - Disposable PostgreSQL 16 and RabbitMQ 3, synthetic accounts. `pnpm.cmd -r --if-present run db:migrate` and the `node infra/postgres/verify-s4-07.mjs` suite with temporary browser harness passed. [Signed-in web checks](../infra/postgres/verify-s9-07.mjs) covered origin, partition, cross-wedding denial, replay, one-time QR, send, simulated failure, resend, cancellation, RSVP conflict and history, inbox and preference writes. Headless Chrome via local Python Playwright at 1280 and 390 pixels checked draft creation, QR, RSVP with companions, history, queue and cancellation, preferences, unread filtering and horizontal fit. Temporary databases and harness removed.
+  - Hosted CI and acceptance pending. No external mail. Guest email dispatch from queued invitations remains unverified and separate from the staff notification worker. Live provider configuration and domain checks remain G4 prerequisites. Next is WG-S9-08 after review.
 
 - [ ] **WG-S9-08 — Run invitation and notification integration tests**
   - Priority: P1 (release required); dependencies: WG-S9-07.

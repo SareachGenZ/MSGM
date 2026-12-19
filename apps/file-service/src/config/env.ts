@@ -22,6 +22,8 @@ const serviceEnvSchema = z.object({
     .regex(/@[-a-z0-9]+\.iam\.gserviceaccount\.com$/)
     .optional(),
   GCS_TOKEN_FILE: z.string().min(1).optional(),
+  FILE_DOWNLOAD_SECRET: z.string().min(32).optional(),
+  FILE_CLEANUP_ENABLED: z.enum(["true", "false"]).default("false"),
 });
 
 export type ServiceEnv = z.infer<typeof serviceEnvSchema>;
@@ -49,6 +51,8 @@ export function parseServiceEnv(
     GCS_BUCKET: rawEnv.GCS_BUCKET || undefined,
     GCS_SIGNER_EMAIL: rawEnv.GCS_SIGNER_EMAIL || undefined,
     GCS_TOKEN_FILE: rawEnv.GCS_TOKEN_FILE || undefined,
+    FILE_DOWNLOAD_SECRET: rawEnv.FILE_DOWNLOAD_SECRET || undefined,
+    FILE_CLEANUP_ENABLED: rawEnv.FILE_CLEANUP_ENABLED,
   });
   if (!parsed.success) {
     throw new Error("Invalid environment configuration for file-service");
@@ -57,6 +61,10 @@ export function parseServiceEnv(
     throw new Error("DATABASE_URL is required in production for file-service");
   }
   const env = parsed.data;
+  if (env.FILE_CLEANUP_ENABLED === "true" && !env.GCS_TOKEN_FILE)
+    throw new Error("File cleanup requires private storage");
+  if (env.FILE_DOWNLOAD_SECRET && env.FILE_DOWNLOAD_SECRET === env.INTERNAL_SERVICE_TOKEN)
+    throw new Error("Use a separate file signing secret");
   if (
     (env.GCS_SIGNER_EMAIL || env.GCS_TOKEN_FILE) &&
     (!env.GCS_SIGNER_EMAIL ||

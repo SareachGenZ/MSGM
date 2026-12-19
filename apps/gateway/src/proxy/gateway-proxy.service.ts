@@ -322,6 +322,18 @@ function classifyAuthenticatedRoute(method: string, pathname: string): RoutePoli
     )
       return { scope: "EVENT", routeEventId, requiredPermission: "files.upload", upstream: "file" };
     if (
+      (upperMethod === "POST" && /^\/files\/[a-f0-9-]{36}\/download$/i.test(subPath)) ||
+      (upperMethod === "GET" && /^\/files\/[a-f0-9-]{36}\/content$/i.test(subPath))
+    )
+      return {
+        scope: "EVENT",
+        routeEventId,
+        requiredPermission: "files.download",
+        upstream: "file",
+      };
+    if (upperMethod === "DELETE" && /^\/files\/[a-f0-9-]{36}$/i.test(subPath))
+      return { scope: "EVENT", routeEventId, requiredPermission: "files.delete", upstream: "file" };
+    if (
       (upperMethod === "GET" &&
         /^\/invitations\/[a-f0-9-]{36}\/rsvp(?:\/history)?$/i.test(subPath)) ||
       (upperMethod === "PUT" && /^\/invitations\/[a-f0-9-]{36}\/rsvp$/i.test(subPath))
@@ -912,6 +924,9 @@ export class GatewayProxyService {
       upstreamResponse.ok &&
       contentDisposition?.startsWith("attachment;") &&
       (contentType === "application/pdf" ||
+        contentType === "image/jpeg" ||
+        contentType === "image/png" ||
+        contentType === "image/webp" ||
         contentType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     ) {
       return { status: upstreamResponse.status, headers: responseHeaders, body: rawBuffer };

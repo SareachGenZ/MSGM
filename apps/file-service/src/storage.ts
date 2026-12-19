@@ -62,13 +62,13 @@ export class PrivateStorage {
     private readonly env: ServiceEnv,
     private readonly transport: typeof fetch = fetch,
   ) {}
-  private async request(url: string, payload?: string) {
+  private async request(url: string, payload?: string, method = payload ? "POST" : "GET") {
     const { GCS_TOKEN_FILE: path } = this.env;
     if (!path) throw new FileError(503);
     const token = (await readFile(path, "utf8")).trim();
     if (!token || /\s/.test(token)) throw new FileError(503);
     return this.transport(url, {
-      method: payload ? "POST" : "GET",
+      method,
       headers: {
         authorization: "Bearer " + token,
         ...(payload ? { "content-type": "application/json" } : {}),
@@ -147,6 +147,57 @@ export class PrivateStorage {
       uploadExpiresAt: new Date(Math.floor(now / 1000) * 1000 + seconds * 1000).toISOString(),
       headers: { "Content-Type": file.mimeType, "x-goog-if-generation-match": "0" },
     };
+  }
+  async download(file: FileObject) {
+    const { base } = await this.bucket();
+    if (!file.generation) throw new FileError(409);
+    const media = await this.request(
+      base +
+        "/o/" +
+        encodeURIComponent(file.objectKey) +
+        "?alt=media&generation=" +
+        encodeURIComponent(file.generation),
+    );
+    if (media.status === 404) throw new FileError(410);
+    if (media.status !== 200) throw new FileError(503);
+    const bytes = await bounded(media, file.sizeBytes);
+    if (
+      bytes.length !== file.sizeBytes ||
+      digest(bytes) !== file.checksum ||
+      !matchesType(bytes, file.mimeType)
+    )
+      throw new FileError(422);
+    return bytes;
+  }
+
+  async remove(file: FileObject) {
+    const { base, bucket } = await this.bucket();
+    if (
+      file.evidenceHold ||
+      !["DELETED", "EXPIRED"].includes(file.status) ||
+      file.objectKey !== "uploads/" + file.id
+    )
+      throw new FileError(409);
+    const object = base + "/o/" + encodeURIComponent(file.objectKey);
+    let generation = file.generation;
+    if (!generation) {
+      const metadata = await this.request(object);
+      if (metadata.status === 404) return;
+      if (!metadata.ok) throw new FileError(503);
+      const meta = await metadata.json();
+      if (meta.name !== file.objectKey || meta.bucket !== bucket) throw new FileError(409);
+      generation = z
+        .string()
+        .regex(/^[1-9]\d{0,24}$/)
+        .parse(meta.generation);
+    }
+    const version = encodeURIComponent(generation);
+    const res = await this.request(
+      object + "?generation=" + version + "&ifGenerationMatch=" + version,
+      undefined,
+      "DELETE",
+    );
+    if (res.status !== 204 && res.status !== 404) throw new FileError(503);
   }
   async inspect(file: FileObject): Promise<Inspection> {
     const { base, bucket } = await this.bucket();

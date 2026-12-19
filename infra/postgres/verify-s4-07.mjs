@@ -605,7 +605,8 @@ async function main() {
       200,
     );
 
-    if (files) await files.verify({ api, tok, ids, evA, evB, guestId: g1.id });
+    if (files)
+      await files.verify({ api, tok, ids, evA, evB, guestId: g1.id, gatewayOrigin, userPrisma });
 
     const importCsv =
       "\uFEFFname,phone,email,category,companionCount,expectedAttendance,notes\r\n" +

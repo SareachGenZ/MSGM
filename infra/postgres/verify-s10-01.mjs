@@ -8,6 +8,7 @@ import { parseServiceEnv, SERVICE_ENV_TOKEN } from "../../apps/file-service/dist
 import { PrivateStorage, digest } from "../../apps/file-service/dist/storage.js";
 import { UploadController } from "../../apps/file-service/dist/upload.controller.js";
 import { Uploads } from "../../apps/file-service/dist/uploads.js";
+import { FileLifecycle } from "../../apps/file-service/dist/lifecycle.js";
 import { fileReferences } from "../../apps/gift-service/dist/file-references.js";
 
 const require = createRequire(new URL("../../apps/file-service/package.json", import.meta.url));
@@ -32,6 +33,7 @@ export async function startFiles({ url, userOrigin, eventOrigin, guestOrigin, in
     GCS_BUCKET: "private-fixture",
     GCS_SIGNER_EMAIL: "upload@fixture.iam.gserviceaccount.com",
     GCS_TOKEN_FILE: tokenFile,
+    FILE_DOWNLOAD_SECRET: uuid(),
   });
   const objects = new Map();
   let privateBucket = true;
@@ -72,6 +74,13 @@ export async function startFiles({ url, userOrigin, eventOrigin, guestOrigin, in
       });
     }
     assert.equal(name, "uploads/" + id);
+    if (options.method === "DELETE") {
+      assert.equal(u.searchParams.get("generation"), generation);
+      assert.equal(u.searchParams.get("ifGenerationMatch"), generation);
+      if (object.failDelete) return new Response(null, { status: 503 });
+      objects.delete(id);
+      return new Response(null, { status: 204 });
+    }
     if (u.searchParams.has("alt")) {
       assert.equal(u.searchParams.get("generation"), generation);
       return new Response(bytes);
@@ -90,6 +99,7 @@ export async function startFiles({ url, userOrigin, eventOrigin, guestOrigin, in
     controllers: [UploadController],
     providers: [
       Uploads,
+      FileLifecycle,
       { provide: SERVICE_ENV_TOKEN, useValue: env },
       { provide: PrivateStorage, useValue: storage },
     ],
@@ -105,7 +115,7 @@ export async function startFiles({ url, userOrigin, eventOrigin, guestOrigin, in
       await app.close();
       await unlink(tokenFile);
     },
-    async verify({ api, tok, ids, evA, evB, guestId }) {
+    async verify({ api, tok, ids, evA, evB, guestId, gatewayOrigin, userPrisma }) {
       const base = "/events/" + evA + "/files/";
       const submissionKey = uuid();
       const input = {
@@ -203,6 +213,25 @@ export async function startFiles({ url, userOrigin, eventOrigin, guestOrigin, in
       console.log(
         "PASS WG-S10-01 private signed intent, permission and owner checks, replay, scan, quarantine, Gift contract and expiry",
       );
+      const { verifyLifecycle } = await import("./verify-s10-02.mjs");
+      await verifyLifecycle({
+        api,
+        tok,
+        ids,
+        evA,
+        evB,
+        gatewayOrigin,
+        userPrisma,
+        base,
+        create,
+        complete,
+        objects,
+        bytes,
+        db,
+        heldId: id,
+        secret: env.FILE_DOWNLOAD_SECRET,
+        lifecycle: app.get(FileLifecycle),
+      });
     },
   };
 }

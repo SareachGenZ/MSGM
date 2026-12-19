@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 9 are accepted locally. Gates `G0` through `G3` are approved. Sprint 10 is active with WG-S10-01 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 9 are accepted locally. Gates `G0` through `G3` are approved. Sprint 10 is active with WG-S10-02 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -1252,19 +1252,22 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
 **Inherited traceability:** FR-19,20,24; AC-M19,20,24
 **Sprint prerequisites:** WG-S8-07, WG-S9-08
 
-- [ ] **WG-S10-01 — Implement private GCS file metadata and upload intent lifecycle**
+- [x] **WG-S10-01 — Implement private GCS file metadata and upload intent lifecycle**
   - Priority: P1; dependencies: sprint prerequisites.
   - Acceptance/evidence: Private object keys, resource association, size/type validation and completion verification.
   - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S10-01-private-upload-intents` from `721f6f4`. FR-20, AC-M20 upload scope, D10/D12. Design 6.12 describes File metadata and migration, private GCS signing, scan verdicts, Gateway and Gift contracts, rollback and proposed five-minute URL, fifteen-minute intent and one-hour temporary gift reference windows. No new third-party dependencies.
   - `pnpm.cmd --filter @wgms/file-service install --ignore-scripts --frozen-lockfile`, Prisma format, generate and migrate diff passed. `pnpm.cmd --filter @wgms/file-service --filter @wgms/gateway run` with `build`, `lint`, `typecheck` and `test --runInBand` passed (10 File and 21 Gateway tests). Prettier checked changed scripts and File package/config after formatting. A broader check also reported three unchanged File scaffold files.
   - Disposable PostgreSQL 16 and RabbitMQ 3, synthetic identities and bytes. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with loopback service URLs including WGMS_TEST_FILE_URL and broker passed. [File checks](../infra/postgres/verify-s10-01.mjs) used real Gateway, User, Event, Guest, File and Gift's reference adapter with simulated Google IAM, GCS and scanner responses. Covered ownership, private bucket enforcement, input rejection, concurrent issuance/completion, pending and failed scans, mismatched generation, checksum, size, visibility and temporary expiry. Added the File fixture to PR checks.
   - The first Docker build failed during the pnpm download. Retrying `docker build -f apps/file-service/Dockerfile -t wgms-file:s1001-local .` passed. `docker run --rm -i --network none wgms-file:s1001-local node --input-type=module` passed Nest startup, liveness, disabled upload guard and Prisma engine loading (expected P1001 against deliberately unreachable loopback).
-  - Hosted CI and owner review pending. No live credentials, provider provisioning or real uploads. Verify restricted signer, rotating token, private bucket, scanner, CORS and signed request expiry before G4. Report export association remains dependent on WG-S10-03 production integration. Next after acceptance is WG-S10-02.
+  - Dim Sareach accepted `63242b3` and authorized WG-S10-02 on 2026-12-19. Hosted CI pending. No live credentials, provider provisioning or real uploads. Verify restricted signer, rotating token, private bucket, scanner, CORS and signed request expiry before G4. Report export association remains dependent on WG-S10-03 production integration.
 
 - [ ] **WG-S10-02 — Implement signed download, deletion and storage lifecycle**
   - Priority: P1; dependencies: WG-S10-01.
   - Acceptance/evidence: Current authorization required; short expiry; retention/deletion policy enforced.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S10-02-file-lifecycle` from `63242b3`. FR-20, AC-M20, AT-12 and D12. Design 6.13 documents authenticated 60-second application links, generation-specific retrieval, deletion receipts, opt-in cleanup, evidence holds, migration and rollback. No new dependencies.
+  - Prisma format and generate, Prettier check and `pnpm.cmd --filter @wgms/file-service --filter @wgms/gateway run` with `build`, `lint`, `typecheck`, `test --runInBand` passed (13 File and 21 Gateway tests). Unit checks include actor, event, file and generation binding, tampering, the expiry boundary, report deadline and disabled cleanup.
+  - Disposable PostgreSQL 16 and RabbitMQ 3. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with loopback service URLs and broker passed. [Lifecycle checks](../infra/postgres/verify-s10-02.mjs) verified exact PNG bytes, current permissions, cross-event denial, expiry, revocation and restored access, concurrent deletion and key conflict, immediate read denial, abandoned upload removal, simulated provider failure and retry, and held Gift evidence. Temporary resources removed.
+  - Hosted CI, owner acceptance and live GCS verification remain open. No real storage deletion. Cleanup defaults off. Gift validation holds survive failed submissions pending owner reconciliation. Next after acceptance is WG-S10-03 for event and gift image integration and report downloads.
 
 - [ ] **WG-S10-03 — Integrate event/gift images and report file downloads**
   - Priority: P1; dependencies: WG-S10-02.
@@ -2620,7 +2623,7 @@ All rows are pending. Record actual result, environment, artifact, evidence and 
 - [x] AT-09 — Duplicate domain event delivered — Reporting and notification effects deduplicated. — Result: Reporting duplicate delivery passed locally under WG-S8-01 and WG-S8-07, including RabbitMQ replay. WG-S9-08 confirmed one notification and one projection across three RabbitMQ deliveries on 2026-12-19. Accepted locally with WG-S9-08.
 - [ ] AT-10 — CSV contains invalid rows and formula text — Row errors identified; export safely escaped; approved import policy applied. — Result: Local pass for CSV preview, `D10` `PARTIAL_SUCCESS` / `ALL_OR_NOTHING` import policies, `/errors` inspection, and `sanitizeSpreadsheetCell` CSV export neutralization on 2026-12-14 (`WG-S4-04`–`07`). Review and later sprint coverage pending.
 - [ ] AT-11 — Revoked RSVP reference used — Denied; no unrelated guest information disclosed. Conditional on external RSVP approval. — Result: Not applicable under D11 for the staff-only release. No external RSVP route. Reopen before enabling guest self-service. WG-S9-03 tested the staff boundary separately.
-- [ ] AT-12 — Signed file URL expires — Access fails; new URL requires authorization. — Result: Not run; evidence TBD.
+- [ ] AT-12 — Signed file URL expires — Access fails; new URL requires authorization. — Result: Local WG-S10-02 pass on 2026-12-19. Expired link denied, existing link and reissue denied after revocation, new authorized link worked after restoration. Live storage and WG-S10-07 verification pending.
 - [ ] AT-13 — Export requester loses assignment — Download authorization fails. — Result: WG-S8-03 and WG-S8-07 passed locally for revocation before generation and download. S10 provider verification pending.
 - [ ] AT-14 — Archived event receives gift — Denied; audited reopening required. — Result: Not run; evidence TBD.
 - [ ] AT-15 — Account disabled during active session — Protected operations fail according to approved revocation contract. — Result: Not run; evidence TBD.

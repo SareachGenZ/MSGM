@@ -27,13 +27,19 @@ export const giftSchema = z.strictObject({
     .max(10)
     .refine((ids) => new Set(ids).size === ids.length),
 });
-type Context = { eventId: string; uploaderId: string; correlationId: string };
+export type Context = { eventId: string; uploaderId: string; correlationId: string };
 type Owner = Pick<FileObject, "ownerType" | "ownerId">;
 const grants = {
   EVENT: "events.update",
   GUEST: "guests.write",
   GIFT: "gifts.submit",
   REPORT: "reports.export",
+};
+const reads = {
+  EVENT: "events.read",
+  GUEST: "guests.read",
+  GIFT: "gifts.read",
+  REPORT: "reports.read",
 };
 function duplicate(error: unknown) {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
@@ -52,7 +58,11 @@ export class Uploads implements OnModuleDestroy {
     await this.db.$disconnect();
   }
 
-  private async authorize(ctx: Context, { ownerType, ownerId }: Owner) {
+  async authorize(
+    ctx: Context,
+    { ownerType, ownerId }: Owner,
+    action: "upload" | "download" | "delete" = "upload",
+  ): Promise<Date | null> {
     const { eventId, uploaderId, correlationId } = ctx;
     const {
       INTERNAL_SERVICE_TOKEN: internalServiceToken,
@@ -74,7 +84,9 @@ export class Uploads implements OnModuleDestroy {
       !access?.isActive ||
       access.userId !== uploaderId ||
       !access.hasEventAccess ||
-      !["files.upload", grants[ownerType]].every((p) => access.eventPermissions.includes(p))
+      !["files." + action, action === "download" ? reads[ownerType] : grants[ownerType]].every(
+        (p) => access.eventPermissions.includes(p),
+      )
     )
       throw new FileError(403);
     const read = async (origin: string | undefined, path: string) => {
@@ -97,7 +109,13 @@ export class Uploads implements OnModuleDestroy {
     const event = await read(events, base + "/staff-state");
     if (
       event?.id !== eventId ||
-      !["DRAFT", "UPCOMING", "ACTIVE", "COMPLETED"].includes(event.status)
+      ![
+        "DRAFT",
+        "UPCOMING",
+        "ACTIVE",
+        "COMPLETED",
+        ...(action === "download" ? ["ARCHIVED", "CANCELLED"] : []),
+      ].includes(event.status)
     )
       throw new FileError(409);
     if (ownerType === "EVENT" && ownerId !== eventId) throw new FileError(404);
@@ -110,7 +128,11 @@ export class Uploads implements OnModuleDestroy {
       const job = await read(reports, "/events/" + eventId + "/reports/exports/" + ownerId);
       if (job?.jobId !== ownerId || job.eventId !== eventId || job.status !== "SUCCEEDED")
         throw new FileError(404);
+      const expiry = z.iso.datetime().safeParse(job.expiresAt).data;
+      if (!expiry || Date.parse(expiry) <= Date.now()) throw new FileError(410);
+      return new Date(expiry);
     }
+    return null;
   }
 
   async create(ctx: Context, key: string, input: z.infer<typeof requestSchema>) {
@@ -178,12 +200,12 @@ export class Uploads implements OnModuleDestroy {
     if (file.intent.expiresAt.getTime() <= Date.now()) {
       await this.db.fileObject.updateMany({
         where: { ...where, status: file.status },
-        data: { status: "EXPIRED" },
+        data: { status: "EXPIRED", purgeAfter: new Date() },
       });
       throw new FileError(410);
     }
     const { state, generation } = await this.storage.inspect(file);
-    if (state === "READY") await this.authorize(ctx, file);
+    const reportDeadline = state === "READY" ? await this.authorize(ctx, file) : null;
     try {
       await this.db.$transaction(async (tx) => {
         const now = new Date();
@@ -196,7 +218,14 @@ export class Uploads implements OnModuleDestroy {
               state === "READY"
                 ? file.ownerType === "GIFT"
                   ? new Date(now.getTime() + 3600000)
-                  : null
+                  : reportDeadline
+                    ? new Date(
+                        Math.min(
+                          reportDeadline.getTime(),
+                          file.createdAt.getTime() + policy.exportExpiryDays * 86400000,
+                        ),
+                      )
+                    : null
                 : undefined,
           },
         });
@@ -224,8 +253,9 @@ export class Uploads implements OnModuleDestroy {
       { eventId, uploaderId: actorId, correlationId },
       { ownerType: "GIFT", ownerId: submissionKey },
     );
-    const rows = await this.db.fileObject.findMany({
-      where: {
+    // Protect evidence before Gift can commit. A concurrent deletion must win or lose atomically.
+    const rows = await this.db.$transaction(async (tx) => {
+      const where: Prisma.FileObjectWhereInput = {
         id: { in: fileIds },
         eventId,
         uploaderId: actorId,
@@ -233,9 +263,11 @@ export class Uploads implements OnModuleDestroy {
         ownerId: submissionKey,
         status: "READY",
         expiresAt: { gt: new Date() },
-      },
+      };
+      const claim = await tx.fileObject.updateMany({ where, data: { evidenceHold: true } });
+      if (claim.count !== fileIds.length) throw new FileError(422);
+      return tx.fileObject.findMany({ where });
     });
-    if (rows.length !== fileIds.length) throw new FileError(422);
     return rows.map(({ id: fileId, ownerType, status, mimeType, sizeBytes, expiresAt }) => ({
       eventId,
       actorId,

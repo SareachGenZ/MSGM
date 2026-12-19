@@ -25,23 +25,31 @@ enum FileOwner {
 }
 
 model FileObject {
-  id         String        @id @default(uuid()) @db.Uuid
-  eventId    String        @db.Uuid
-  ownerType  FileOwner
-  ownerId    String        @db.Uuid
-  uploaderId String        @db.Uuid
-  objectKey  String        @unique
-  mimeType   String
-  sizeBytes  Int
-  checksum   String        @db.VarChar(64)
-  generation String?
-  status     FileStatus    @default(INTENT)
-  expiresAt  DateTime?     @db.Timestamptz(3)
-  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
-  intent     UploadIntent?
+  id           String        @id @default(uuid()) @db.Uuid
+  eventId      String        @db.Uuid
+  ownerType    FileOwner
+  ownerId      String        @db.Uuid
+  uploaderId   String        @db.Uuid
+  objectKey    String        @unique
+  mimeType     String
+  sizeBytes    Int
+  checksum     String        @db.VarChar(64)
+  generation   String?
+  evidenceHold Boolean       @default(false)
+  deletedBy    String?       @db.Uuid
+  deletionKey  String?       @db.Uuid
+  deletedAt    DateTime?     @db.Timestamptz(3)
+  purgeAfter   DateTime?     @db.Timestamptz(3)
+  purgedAt     DateTime?     @db.Timestamptz(3)
+  status       FileStatus    @default(INTENT)
+  expiresAt    DateTime?     @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  intent       UploadIntent?
 
+  @@unique([eventId, deletedBy, deletionKey])
   @@index([eventId, ownerType, ownerId])
   @@index([status, expiresAt])
+  @@index([purgeAfter])
 }
 
 model UploadIntent {

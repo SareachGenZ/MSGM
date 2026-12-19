@@ -67,11 +67,23 @@ model DeliveryAttempt {
   notificationId String       @db.Uuid
   notification   Notification @relation(fields: [notificationId], references: [id])
   attemptNo      Int
-  providerId     String?
+  providerId     String?      @unique
+  leaseUntil     DateTime?    @db.Timestamptz(3)
+  payloadHash    String?
+  failureCode    String?
   status         String
   nextAttemptAt  DateTime?    @db.Timestamptz(3)
   createdAt      DateTime     @default(now()) @db.Timestamptz(3)
 
   @@unique([notificationId, attemptNo])
   @@index([status, nextAttemptAt])
+}
+
+model ResendReceipt {
+  messageId  String   @id @db.VarChar(128)
+  providerId String   @db.Uuid
+  status     String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([providerId, status])
 }

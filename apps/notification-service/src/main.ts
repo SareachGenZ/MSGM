@@ -6,7 +6,7 @@ import { parseServiceEnv } from "./config/env.js";
 
 async function bootstrap() {
   const env = parseServiceEnv();
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
   app.enableShutdownHooks();
   await app.listen(env.PORT, env.HOST);
   Logger.log(`${env.SERVICE_NAME} listening on ${env.HOST}:${env.PORT}`, "Bootstrap");

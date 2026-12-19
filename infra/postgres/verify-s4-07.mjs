@@ -389,6 +389,7 @@ async function main() {
       await waitForReady(proc, invitationOrigin + "/health/ready");
     }
     let notificationOrigin;
+    const webhookSecret = "whsec_" + randomBytes(32).toString("base64");
     if (process.env.WGMS_TEST_NOTIFICATION_URL) {
       const port = await reservePort();
       const cwd = resolve("apps/notification-service");
@@ -399,6 +400,11 @@ async function main() {
         INTERNAL_SERVICE_TOKEN: internalToken,
         USER_SERVICE_ORIGIN: userOrigin,
         NOTIFICATION_DATABASE_URL: requireRuntimeUrl("notification"),
+        NOTIFICATION_EMAIL_ENABLED: "false",
+        RESEND_WEBHOOK_SECRET: webhookSecret,
+        RESEND_API_KEY: "",
+        EMAIL_FROM: "",
+        RESEND_VERIFIED_DOMAIN: "",
       });
       spawned.push(proc);
       notificationOrigin = "http://127.0.0.1:" + port;
@@ -421,6 +427,7 @@ async function main() {
         GIFT_SERVICE_ORIGIN: giftOrigin,
         AUDIT_SERVICE_ORIGIN: auditOrigin,
         NOTIFICATION_SERVICE_ORIGIN: notificationOrigin,
+        RESEND_WEBHOOK_ENABLED: notificationOrigin ? "true" : "false",
         INVITATION_SERVICE_ORIGIN: invitationOrigin,
         REPORTING_SERVICE_ORIGIN: reportingOrigin,
         COLLECTION_SERVICE_ORIGIN: collectionOrigin,
@@ -533,6 +540,17 @@ async function main() {
         origin: notificationOrigin,
         url: requireRuntimeUrl("notification"),
         userPrisma,
+      });
+      const { verifyMail } = await import("./verify-s9-05.mjs");
+      await verifyMail({
+        webhookSecret,
+        gatewayOrigin,
+        userOrigin,
+        internalToken,
+        evA,
+        evB,
+        ids,
+        url: requireRuntimeUrl("notification"),
       });
     }
     // 1. Seed Event A taxonomy + guests + formula payload and isolated Event B guest

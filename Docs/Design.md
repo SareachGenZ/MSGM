@@ -563,6 +563,16 @@ Trusted producers select recipients before enqueueing. Duplicate keys are scoped
 
 Apply `20261218180000_notification_inbox` once as notification_migrator, then generate Prisma. Deploy Notification with NOTIFICATION_DATABASE_URL, USER_SERVICE_ORIGIN and INTERNAL_SERVICE_TOKEN. Configure NOTIFICATION_SERVICE_ORIGIN on Gateway last. Roll back Gateway first and retain the additive tables. Delivery attempts are reserved for WG-S9-05.
 
+### 6.9 Notification email (WG-S9-05)
+
+Apply Notification migration `20261218190000_resend_delivery` before deploying the worker. It adds the processing lease, payload hash, failure code, unique provider ID and signed receipt table. Check for duplicate provider IDs and attempt numbers outside 1 through 6 before upgrading an existing database. Roll back by disabling both flags and reverting the services while retaining the additive schema and evidence.
+
+Sending defaults off. Before enabling `NOTIFICATION_EMAIL_ENABLED`, verify the domain in Resend, confirm the D13 allowance and set a sending key, `EMAIL_FROM` and `RESEND_VERIFIED_DOMAIN` in Notification. Startup checks an exact domain match against this operator declaration. DNS verification and live delivery remain G4 prerequisites. Auth continues to own one-time links.
+
+Only trusted producers can schedule an existing notification. Each attempt checks email opt-in, active recipient, event access and permission before sending fixed text. A 30-second lease protects the claim. The worker pins the payload hash and reuses the notification ID as the [Resend idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Retries stop after five retries or 23 hours from initial scheduling to stay inside the provider's 24-hour window. Delays are 1, 5, 15, 60 and 240 minutes, extended by longer numeric Retry-After values. A terminal failure leaves the inbox intact.
+
+Set `RESEND_WEBHOOK_SECRET` in Notification only. After approval, enable Gateway `RESEND_WEBHOOK_ENABLED` for `POST /api/v1/webhooks/resend`. Gateway forwards raw JSON (maximum 96 KiB) and Svix headers using internal authentication. Notification follows [Resend verification](https://resend.com/docs/webhooks/verify-webhooks-requests) and [Svix signing rules](https://docs.svix.com/receiving/verifying-payloads/how-manual) with a five-minute tolerance. Invalid signatures return 401. Signed duplicate and unsupported events return 204. Receipts keep message ID, provider ID, status and time under D12's operational retention policy. Reconciliation handles early receipts and prevents older sent events from reversing delivery or bounce outcomes.
+
 ## 7. Authentication and authorization design
 
 ```mermaid

@@ -8,6 +8,14 @@ const serviceEnvSchema = z.object({
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug"]).default("info"),
   USER_SERVICE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
   INTERNAL_SERVICE_TOKEN: z.string().min(32).optional(),
+  NOTIFICATION_EMAIL_ENABLED: z.enum(["true", "false"]).default("false"),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.email().optional(),
+  RESEND_VERIFIED_DOMAIN: z.hostname().toLowerCase().optional(),
+  RESEND_WEBHOOK_SECRET: z
+    .string()
+    .regex(/^whsec_[A-Za-z0-9+/]{24,}={0,2}$/)
+    .optional(),
   DATABASE_URL: z.string().url().optional(),
 });
 
@@ -29,6 +37,11 @@ export function parseServiceEnv(
     LOG_LEVEL: rawEnv.LOG_LEVEL,
     USER_SERVICE_ORIGIN: rawEnv.USER_SERVICE_ORIGIN || undefined,
     INTERNAL_SERVICE_TOKEN: rawEnv.INTERNAL_SERVICE_TOKEN || undefined,
+    NOTIFICATION_EMAIL_ENABLED: rawEnv.NOTIFICATION_EMAIL_ENABLED,
+    RESEND_API_KEY: rawEnv.RESEND_API_KEY || undefined,
+    EMAIL_FROM: rawEnv.EMAIL_FROM || undefined,
+    RESEND_VERIFIED_DOMAIN: rawEnv.RESEND_VERIFIED_DOMAIN || undefined,
+    RESEND_WEBHOOK_SECRET: rawEnv.RESEND_WEBHOOK_SECRET || undefined,
     DATABASE_URL: rawEnv.DATABASE_URL ?? rawEnv.NOTIFICATION_DATABASE_URL,
   });
   if (!parsed.success) {
@@ -42,5 +55,19 @@ export function parseServiceEnv(
     (!parsed.data.INTERNAL_SERVICE_TOKEN || !parsed.data.USER_SERVICE_ORIGIN)
   )
     throw new Error("Notification authorization must be configured");
-  return parsed.data;
+  const env = parsed.data;
+  if (
+    env.NOTIFICATION_EMAIL_ENABLED === "true" &&
+    (!env.RESEND_API_KEY?.startsWith("re_") ||
+      !env.EMAIL_FROM ||
+      !env.RESEND_VERIFIED_DOMAIN ||
+      env.EMAIL_FROM.split("@")[1]?.toLowerCase() !== env.RESEND_VERIFIED_DOMAIN ||
+      !env.DATABASE_URL ||
+      !env.INTERNAL_SERVICE_TOKEN ||
+      !env.USER_SERVICE_ORIGIN)
+  )
+    throw new Error(
+      "Notification email requires a verified sender domain, credentials and recipient authorization",
+    );
+  return env;
 }

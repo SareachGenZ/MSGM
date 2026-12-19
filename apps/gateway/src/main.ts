@@ -8,7 +8,10 @@ import { parseServiceEnv } from "./config/env.js";
 
 async function bootstrap() {
   const env = parseServiceEnv();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+    rawBody: true,
+  });
   app.useBodyParser("json", { limit: "2mb" });
   configureGateway(app, env);
   app.enableShutdownHooks();

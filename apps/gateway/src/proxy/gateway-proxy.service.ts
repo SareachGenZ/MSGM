@@ -48,6 +48,7 @@ interface RoutePolicy {
 export interface GatewayProxyRequest {
   readonly method: string;
   readonly originalUrl: string;
+  readonly rawBody?: Buffer;
   readonly headers: Record<string, string | string[] | undefined>;
   readonly body?: unknown;
 }
@@ -506,6 +507,13 @@ export class GatewayProxyService {
     }
 
     const upperMethod = req.method.toUpperCase();
+    if (
+      upperMethod === "POST" &&
+      subPath === "/webhooks/resend" &&
+      this.env.RESEND_WEBHOOK_ENABLED === "true"
+    ) {
+      return this.resendWebhook(req, correlationId);
+    }
     if (upperMethod === "POST" && PUBLIC_AUTH_POST_PATHS.has(subPath)) {
       return this.forwardToPublicAuth(req, subPath, parsedUrl.search, correlationId);
     }
@@ -599,6 +607,57 @@ export class GatewayProxyService {
       claims,
       correlationId,
     );
+  }
+
+  // This provider route has no browser session. Forward only the signed bytes and Svix headers.
+  private async resendWebhook(
+    req: GatewayProxyRequest,
+    correlationId: string,
+  ): Promise<GatewayProxyResult> {
+    const { NOTIFICATION_SERVICE_ORIGIN: origin, INTERNAL_SERVICE_TOKEN: token } = this.env;
+    const unavailable = () =>
+      errorResponse(503, "SERVICE_UNAVAILABLE", "Webhook unavailable", correlationId);
+    if (!origin || !token) return unavailable();
+    if (
+      !req.rawBody?.length ||
+      req.rawBody.length > 98304 ||
+      req.headers["content-encoding"] ||
+      !/^application\/json(?:;|$)/i.test(String(req.headers["content-type"]))
+    )
+      return errorResponse(400, "BAD_REQUEST", "Invalid webhook", correlationId);
+    const headers = new Headers({
+      "content-type": "application/json",
+      authorization: "Bearer " + token,
+      "x-correlation-id": correlationId,
+    });
+    for (const name of ["svix-id", "svix-timestamp", "svix-signature"]) {
+      const value = req.headers[name];
+      if (typeof value !== "string" || value.length > 1024)
+        return errorResponse(401, "UNAUTHENTICATED", "Invalid signature", correlationId);
+      headers.set(name, value);
+    }
+    try {
+      const res = await fetch(new URL("/internal/webhooks/resend", origin), {
+        method: "POST",
+        headers,
+        body: new Uint8Array(req.rawBody),
+        redirect: "error",
+        signal: AbortSignal.timeout(this.env.UPSTREAM_TIMEOUT_MS),
+      });
+      if (res.status === 204)
+        return {
+          status: 204,
+          headers: { "cache-control": "no-store", "x-correlation-id": correlationId },
+          body: undefined,
+        };
+      if (res.status === 401)
+        return errorResponse(401, "UNAUTHENTICATED", "Invalid signature", correlationId);
+      if (res.status === 400)
+        return errorResponse(400, "BAD_REQUEST", "Invalid webhook", correlationId);
+      return unavailable();
+    } catch {
+      return unavailable();
+    }
   }
 
   private async verifyUpstreamSession(accessToken: string, correlationId: string): Promise<void> {

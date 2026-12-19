@@ -351,6 +351,7 @@ describe("TokenSessionService, EdDsaTokenService, and Session Rotation HTTP (WG-
     ).rejects.toThrow(InvalidAccessTokenError);
   });
 
+  // Multiple real Argon2 operations and HTTP round trips share this test budget on CI.
   it("enforces login, atomic refresh rotation, replay family revocation, authzVersion bump, and logout over HTTP", async () => {
     const env: ServiceEnv = parseServiceEnv({
       NODE_ENV: "test",
@@ -639,5 +640,5 @@ describe("TokenSessionService, EdDsaTokenService, and Session Rotation HTTP (WG-
       await app.close();
       logSpy.mockRestore();
     }
-  });
+  }, 30_000);
 });

@@ -105,7 +105,7 @@ export class Inbox implements OnModuleDestroy {
     for (;;) {
       const events = await this.db.notification.groupBy({
         by: ["eventId"],
-        where: { userId, id: onlyId, eventId: { not: null, gt: after } },
+        where: { userId, inApp: true, id: onlyId, eventId: { not: null, gt: after } },
         orderBy: { eventId: "asc" },
         take: 8,
       });
@@ -125,6 +125,7 @@ export class Inbox implements OnModuleDestroy {
     }
     return {
       userId,
+      inApp: true,
       id: onlyId,
       OR: [
         { eventId: null },

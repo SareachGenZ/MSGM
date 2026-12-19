@@ -4,7 +4,7 @@
 **Version:** 1.0 — Gate G0 approved (2026-12-10 — Dim Sareach)  
 **Repository:** `Docs/Task.md`  
 **Baselines:** `Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Design.md`, `Docs/Plan.md` v1.0, `AGENT.md` (root)  
-**Status:** Sprints 0 through 8 are accepted locally. Gates `G0` through `G3` are approved. Sprint 9 is active with WG-S9-05 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
+**Status:** Sprints 0 through 8 are accepted locally. Gates `G0` through `G3` are approved. Sprint 9 is active with WG-S9-06 in review. [PR #4](https://github.com/SareachGenZ/WSGM/pull/4) merged work from WG-S3-03 through WG-S5-07 into main at `06afd85`. [PR #5](https://github.com/SareachGenZ/WSGM/pull/5) merged at `8e98b3f` after CI passed.
 
 ## 1. Execution rules
 
@@ -1214,18 +1214,20 @@ All six baseline documents (`Docs/PROJECT_PROPOSAL.md`, `Docs/PRD.md`, `Docs/Des
   - [Inbox checks](../infra/postgres/verify-s9-04.mjs) with disposable PostgreSQL 16 and RabbitMQ 3, synthetic accounts and separate service roles. `pnpm.cmd -r --if-present run db:migrate` and `node infra/postgres/verify-s4-07.mjs` with WGMS_TEST_NOTIFICATION_URL, service-specific loopback URLs and broker exited 0. Verified recipient separation, role and assignment changes, private counts, paging, duplicate enqueue, read-all retry, preference isolation, concurrent replay and version conflicts. Invitation, RSVP, Audit, Guest, Gift, Collection and Reporting checks passed. Dim Sareach accepted `cc23d67` and authorized WG-S9-05 on 2026-12-18. Hosted CI pending.
   - `docker build -f apps/notification-service/Dockerfile -t wgms-notification:s904-local .` and `docker run --rm -i --network none wgms-notification:s904-local node --input-type=module` exited 0. The isolated smoke check loaded Nest, authz and the generated Prisma client and confirmed the expected P1001 for an intentionally unreachable loopback endpoint. Host integration tests used real disposable databases.
 
-- [ ] **WG-S9-05 — Implement Resend email adapter, webhook verification and bounded retries**
+- [x] **WG-S9-05 — Implement Resend email adapter, webhook verification and bounded retries**
   - Priority: P1; dependencies: WG-S9-04.
   - Acceptance/evidence: Invalid signature rejected; provider outage isolated; delivery retry deduplicated; verified domain prerequisite.
   - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-05-resend-delivery` from `cc23d67`. FR-17, AC-M17, D10/D12/D13. Design 6.9 covers the Notification worker, Gateway webhook, configuration, migration and rollback. No new dependencies. Both flags default off.
   - Local `pnpm.cmd --filter @wgms/notification-service --filter @wgms/gateway run` with `build`, `lint`, `typecheck` and `test --runInBand` passed (13 Notification and 21 Gateway tests). Prettier check passed for changed TypeScript and MJS files.
   - Docker was initially stopped. Started Docker Desktop and ran `pnpm.cmd -r --if-present run db:migrate` on disposable PostgreSQL 16 with separate service roles. [Synthetic delivery checks](../infra/postgres/verify-s9-05.mjs) in `node infra/postgres/verify-s4-07.mjs` with loopback service URLs and RabbitMQ 3 passed for opt-in, event isolation, concurrent claims, stable retry key and body, provider outage, five-retry cap, signed raw bytes, expiry, tampering, replay and out-of-order status.
-  - Hosted CI and owner review pending. Live G4 checks require domain verification, quota confirmation and approved provider configuration. No external mail or webhook registration. Next after acceptance is WG-S9-06. End-to-end gift outage and duplicate event coverage remain in WG-S9-08.
+  - Dim Sareach accepted `2232468` and authorized WG-S9-06 on 2026-12-19. Hosted CI pending. Live G4 checks require domain verification, quota confirmation and approved provider configuration. No external mail or webhook registration. End-to-end gift outage and duplicate event coverage remain in WG-S9-08.
 
 - [ ] **WG-S9-06 — Connect invitation, authentication and gift event notifications**
   - Priority: P1; dependencies: WG-S9-01, WG-S9-05.
   - Acceptance/evidence: No duplicate notifications on replay; email contains minimal approved information.
-  - Tracking: owner TBD | issue/PR TBD | test evidence TBD | reviewer TBD.
+  - Review (2026-12-19). Owner Dim Sareach, reviewer and PR TBD. Branch `feature/WG-S9-06-event-notifications` from `2232468`. FR-17, AC-M17, AT-09, ADR-003. Design 6.10 documents Notification's RabbitMQ bindings, recipients, channel decisions, migration and rollback. Auth retains one-time email. No live mail, new external dependency or public route.
+  - Local pnpm store access and offline metadata errors, a registry disconnect and an unsupported fetch option were resolved by linking the existing @wgms/observability workspace locally and retrying `pnpm.cmd --filter @wgms/notification-service install --ignore-scripts --frozen-lockfile`. Policy checks passed. Prisma client generation, Notification `tsc -p tsconfig.json`, `eslint .`, `tsc -p tsconfig.json --noEmit`, `jest --runInBand` (23 tests in four suites) and Prettier check on changed scripts passed.
+  - Ran `node node_modules/prisma/build/index.js migrate deploy` per service against disposable PostgreSQL 16. [Notification checks](../infra/postgres/verify-s9-06.mjs) via `node infra/postgres/verify-s4-07.mjs` with loopback service roles and RabbitMQ 3 passed. Synthetic broker replay, cross-event denial, scheduling rollback, concurrent retry, email-only isolation, preference changes and fixed email content verified. Hosted CI and owner acceptance pending. Next is WG-S9-07 after review. Full gift/provider outage coverage remains WG-S9-08. Live provider prerequisites remain open for G4.
 
 - [ ] **WG-S9-07 — Build invitation, RSVP and notification UI**
   - Priority: P1; dependencies: WG-S9-02, WG-S9-03, WG-S9-06.

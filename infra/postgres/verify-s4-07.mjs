@@ -348,11 +348,13 @@ async function main() {
     let invitationOrigin, auditOrigin;
     const broker = process.env.WGMS_TEST_BROKER_URL;
     const auditQueue = "wgms.audit.rsvp." + randomUUID();
-    if (broker && process.env.WGMS_TEST_INVITATION_URL) {
+    if (broker) {
       const url = new URL(broker);
       assert.equal(url.protocol, "amqp:");
       assert.equal(url.hostname, "127.0.0.1");
       assert.equal(url.username, "wgms_local");
+    }
+    if (broker && process.env.WGMS_TEST_INVITATION_URL) {
       const port = await reservePort();
       const cwd = resolve("apps/audit-service");
       const proc = startProcess("audit", cwd, [resolve(cwd, "dist/main.js")], {
@@ -400,6 +402,7 @@ async function main() {
         INTERNAL_SERVICE_TOKEN: internalToken,
         USER_SERVICE_ORIGIN: userOrigin,
         NOTIFICATION_DATABASE_URL: requireRuntimeUrl("notification"),
+        BROKER_URL: broker ?? "",
         NOTIFICATION_EMAIL_ENABLED: "false",
         RESEND_WEBHOOK_SECRET: webhookSecret,
         RESEND_API_KEY: "",
@@ -552,6 +555,18 @@ async function main() {
         ids,
         url: requireRuntimeUrl("notification"),
       });
+      if (broker) {
+        const { verifyNotifications } = await import("./verify-s9-06.mjs");
+        await verifyNotifications({
+          broker,
+          userOrigin,
+          internalToken,
+          ids,
+          evA,
+          evB,
+          url: requireRuntimeUrl("notification"),
+        });
+      }
     }
     // 1. Seed Event A taxonomy + guests + formula payload and isolated Event B guest
     const catFamA = (

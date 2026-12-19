@@ -573,6 +573,22 @@ Only trusted producers can schedule an existing notification. Each attempt check
 
 Set `RESEND_WEBHOOK_SECRET` in Notification only. After approval, enable Gateway `RESEND_WEBHOOK_ENABLED` for `POST /api/v1/webhooks/resend`. Gateway forwards raw JSON (maximum 96 KiB) and Svix headers using internal authentication. Notification follows [Resend verification](https://resend.com/docs/webhooks/verify-webhooks-requests) and [Svix signing rules](https://docs.svix.com/receiving/verifying-payloads/how-manual) with a five-minute tolerance. Invalid signatures return 401. Signed duplicate and unsupported events return 204. Receipts keep message ID, provider ID, status and time under D12's operational retention policy. Reconciliation handles early receipts and prevents older sent events from reversing delivery or bounce outcomes.
 
+### 6.10 Notification event subscriptions (WG-S9-06)
+
+Apply Notification migration `20261219010000_notification_receipts` first. Set `BROKER_URL` in Notification and start it before enabling the producer relays so the durable `wgms.notification.events` queue and its dead-letter queue exist. Unset the variable to pause consumption. Keep receipts and queued messages during recovery. Older inbox code cannot filter email-only records, so keep the inApp visibility filter when reverting the consumer.
+
+| Version 1 topic | Recipient and channel policy |
+| --- | --- |
+| auth.invite_issued, auth.password_reset_requested | Account actor, in-app only. Auth owns the one-time email. |
+| auth.refresh_reuse_detected, auth.password_reset_completed | Account actor, security alert |
+| invitation.queued, invitation.sent, invitation.delivered, invitation.failed, invitation.viewed | Staff actor with invitations.manage |
+| rsvp.submitted | Staff actor with rsvp.read |
+| gift.submitted, gift.resubmitted, gift.verified, gift.rejected | Collector with gifts.read, including decisions made by another user |
+
+Each message records a historical activity. Distinct event IDs do not overwrite one another or change authoritative resource state. The consumer validates scope and checks the active account and current wedding access through User. A dependency failure uses the shared bounded RabbitMQ retry and dead-letter policy. Denied recipients and disabled channels produce a receipt without a notification. Receipt insertion, preference lookup, fixed-template notification and optional first delivery attempt share one transaction. Concurrent deliveries compete on the event UUID. Replays preserve the original decision even after preference changes. The email worker rechecks eligibility before dispatch.
+
+Existing rows remain visible by default. Email-only rows are excluded from lists, counts, cursors and read commands. Email requires both explicit opt-in and enabled dispatch at consumption time. Enabling mail later does not backfill old events. No source payload, guest information or action links are copied. This subscription covers staff notifications and account alerts. Guest delivery and the separate wedding creation publisher are outside WG-S9-06.
+
 ## 7. Authentication and authorization design
 
 ```mermaid

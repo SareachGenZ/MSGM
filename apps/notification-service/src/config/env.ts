@@ -17,6 +17,7 @@ const serviceEnvSchema = z.object({
     .regex(/^whsec_[A-Za-z0-9+/]{24,}={0,2}$/)
     .optional(),
   DATABASE_URL: z.string().url().optional(),
+  BROKER_URL: z.url({ protocol: /^amqps?$/ }).optional(),
 });
 
 export type ServiceEnv = z.infer<typeof serviceEnvSchema>;
@@ -43,6 +44,7 @@ export function parseServiceEnv(
     RESEND_VERIFIED_DOMAIN: rawEnv.RESEND_VERIFIED_DOMAIN || undefined,
     RESEND_WEBHOOK_SECRET: rawEnv.RESEND_WEBHOOK_SECRET || undefined,
     DATABASE_URL: rawEnv.DATABASE_URL ?? rawEnv.NOTIFICATION_DATABASE_URL,
+    BROKER_URL: rawEnv.BROKER_URL || undefined,
   });
   if (!parsed.success) {
     throw new Error("Invalid environment configuration for notification-service");

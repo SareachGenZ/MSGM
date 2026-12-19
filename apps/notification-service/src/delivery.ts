@@ -85,8 +85,8 @@ export class DeliveryWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   // Only trusted producers schedule an existing notification. No HTTP send route.
-  async schedule(notificationId: string) {
-    return this.inbox.db.deliveryAttempt.createMany({
+  async schedule(notificationId: string, db: Pick<Inbox["db"], "deliveryAttempt"> = this.inbox.db) {
+    return db.deliveryAttempt.createMany({
       data: [{ notificationId, attemptNo: 1, status: "QUEUED", nextAttemptAt: new Date() }],
       skipDuplicates: true,
     });

@@ -32,6 +32,7 @@ model Notification {
   template    NotificationKind
   safePayload Json              @default("{}")
   dedupeKey   String            @db.VarChar(200)
+  inApp       Boolean           @default(true)
   readAt      DateTime?         @db.Timestamptz(3)
   createdAt   DateTime          @default(now()) @db.Timestamptz(3)
   attempts    DeliveryAttempt[]
@@ -40,6 +41,11 @@ model Notification {
   @@index([userId, readAt])
   @@index([userId, eventId])
   @@index([userId, createdAt, id])
+}
+
+model NotificationReceipt {
+  eventId   String   @id @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model NotificationPreference {
